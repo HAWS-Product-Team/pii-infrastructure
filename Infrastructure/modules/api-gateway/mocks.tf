@@ -42,8 +42,8 @@ resource "aws_api_gateway_integration_response" "welcome_mock_response" {
 
   response_templates = {
     "application/json" = jsonencode({
-      messages = ["Not welcome my dude! My Inflation Index. Here you can......"],
-      links = [
+    messages = ["Official inflation rates don't reflect your life. Build a personal inflation index based on what you actually buy, and see how prices really affect you."],
+    links = [
         {
           rel  = "upload"
           href = "/spending-history"
