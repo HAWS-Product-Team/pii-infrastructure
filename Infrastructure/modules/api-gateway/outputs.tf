@@ -17,3 +17,8 @@ output "spending_history_endpoint_url" {
   description = "Full URL for the spending-history endpoint"
   value       = "${aws_api_gateway_stage.pii_api_stage.invoke_url}${aws_api_gateway_resource.spending_history.path}"
 }
+
+output "authorizer_id" {
+  description = "ID of the TicketAuth API Gateway authorizer"
+  value       = aws_api_gateway_authorizer.ticket_auth.id
+}

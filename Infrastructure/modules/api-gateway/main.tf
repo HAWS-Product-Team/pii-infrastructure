@@ -92,40 +92,15 @@ resource "aws_api_gateway_resource" "pii_report" {
   path_part   = "pii-report"
 }
 
-# Lambda Authorizer Mock
-resource "aws_iam_role" "authorizer_role" {
-  name = "${var.app_name}-${var.environment}-authorizer-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
-      Principal = {
-        Service = "lambda.amazonaws.com"
-      }
-    }]
-  })
-}
-
-resource "aws_lambda_function" "authorizer" {
-  filename      = "${path.module}/authorizer.zip"
-  function_name = "${var.app_name}-${var.environment}-authorizer"
-  role          = aws_iam_role.authorizer_role.arn
-  handler       = "index.handler"
-  runtime       = "nodejs18.x"
-
-  source_code_hash = filebase64sha256("${path.module}/authorizer.zip")
-}
-
-resource "aws_api_gateway_authorizer" "bearer_auth" {
-  name                             = "BearerAuth"
+# Check Ticket Lambda Authorizer
+resource "aws_api_gateway_authorizer" "ticket_auth" {
+  name                             = "TicketAuth"
   rest_api_id                      = aws_api_gateway_rest_api.pii_api.id
-  authorizer_uri                   = aws_lambda_function.authorizer.invoke_arn
+  authorizer_uri                   = var.check_ticket_lambda_invoke_arn
   authorizer_credentials           = aws_iam_role.invocation_role.arn
   type                             = "TOKEN"
   identity_source                  = "method.request.header.Authorization"
-  authorizer_result_ttl_in_seconds = 0
+  authorizer_result_ttl_in_seconds = var.authorizer_cache_ttl_seconds
 }
 
 resource "aws_iam_role" "invocation_role" {
@@ -152,7 +127,7 @@ resource "aws_iam_role_policy" "invocation_policy" {
     Statement = [{
       Action   = "lambda:InvokeFunction"
       Effect   = "Allow"
-      Resource = aws_lambda_function.authorizer.arn
+      Resource = var.check_ticket_lambda_arn
     }]
   })
 }
@@ -162,7 +137,7 @@ resource "aws_api_gateway_method" "pii_report_status_get" {
   resource_id   = aws_api_gateway_resource.pii_report_status.id
   http_method   = "GET"
   authorization = "CUSTOM"
-  authorizer_id = aws_api_gateway_authorizer.bearer_auth.id
+  authorizer_id = aws_api_gateway_authorizer.ticket_auth.id
 }
 
 resource "aws_api_gateway_method" "pii_report_get" {
@@ -170,7 +145,38 @@ resource "aws_api_gateway_method" "pii_report_get" {
   resource_id   = aws_api_gateway_resource.pii_report.id
   http_method   = "GET"
   authorization = "CUSTOM"
-  authorizer_id = aws_api_gateway_authorizer.bearer_auth.id
+  authorizer_id = aws_api_gateway_authorizer.ticket_auth.id
+}
+
+# Gateway Responses for CORS & Auth Errors
+resource "aws_api_gateway_gateway_response" "unauthorized" {
+  rest_api_id   = aws_api_gateway_rest_api.pii_api.id
+  response_type = "UNAUTHORIZED"
+  status_code   = "401"
+
+  response_parameters = {
+    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'*'"
+    "gatewayresponse.header.Access-Control-Allow-Headers" = "'Content-Type,Authorization'"
+  }
+
+  response_templates = {
+    "application/json" = "{\"message\": \"Unauthorized\"}"
+  }
+}
+
+resource "aws_api_gateway_gateway_response" "access_denied" {
+  rest_api_id   = aws_api_gateway_rest_api.pii_api.id
+  response_type = "ACCESS_DENIED"
+  status_code   = "403"
+
+  response_parameters = {
+    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'*'"
+    "gatewayresponse.header.Access-Control-Allow-Headers" = "'Content-Type,Authorization'"
+  }
+
+  response_templates = {
+    "application/json" = "{\"message\": \"Access Denied\"}"
+  }
 }
 
 # Deployment & Stage
@@ -185,7 +191,10 @@ resource "aws_api_gateway_deployment" "pii_api_deployment" {
       aws_api_gateway_method.spending_history_post,
       aws_api_gateway_method.pii_report_status_get,
       aws_api_gateway_method.pii_report_get,
-      aws_api_gateway_authorizer.bearer_auth,
+      aws_api_gateway_authorizer.ticket_auth,
+      aws_iam_role_policy.invocation_policy,
+      aws_api_gateway_gateway_response.unauthorized,
+      aws_api_gateway_gateway_response.access_denied,
       aws_api_gateway_integration.welcome_mock,
       aws_api_gateway_integration_response.welcome_mock_response,
       aws_api_gateway_integration.spending_history,
@@ -205,7 +214,9 @@ resource "aws_api_gateway_deployment" "pii_api_deployment" {
     aws_api_gateway_integration.pii_report_status_mock,
     aws_api_gateway_integration_response.pii_report_status_mock_response,
     aws_api_gateway_integration.pii_report_mock,
-    aws_api_gateway_integration_response.pii_report_mock_response
+    aws_api_gateway_integration_response.pii_report_mock_response,
+    aws_api_gateway_gateway_response.unauthorized,
+    aws_api_gateway_gateway_response.access_denied
   ]
 
   lifecycle {

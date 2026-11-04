@@ -103,11 +103,26 @@ resource "aws_route" "public_igw" {
 module "api_gateway" {
   source = "./modules/api-gateway"
 
-  app_name                    = var.app_name
-  environment                 = var.environment
-  sqs_queue_arn               = aws_sqs_queue.pii_queue.arn
-  submit_lambda_invoke_arn    = module.submit.submit_lambda_invoke_arn
-  submit_lambda_function_name = module.submit.submit_lambda_function_name
+  app_name                       = var.app_name
+  environment                    = var.environment
+  sqs_queue_arn                  = aws_sqs_queue.pii_queue.arn
+  submit_lambda_invoke_arn       = module.submit.submit_lambda_invoke_arn
+  submit_lambda_function_name    = module.submit.submit_lambda_function_name
+  check_ticket_lambda_arn        = module.check_ticket.check_ticket_lambda_arn
+  check_ticket_lambda_invoke_arn = module.check_ticket.check_ticket_lambda_invoke_arn
+  authorizer_cache_ttl_seconds   = var.authorizer_cache_ttl_seconds
+}
+
+module "check_ticket" {
+  source = "./modules/check-ticket"
+
+  app_name                   = var.app_name
+  environment                = var.environment
+  uploads_bucket_name        = module.datapipeline.input_bucket_name
+  check_ticket_lambda_s3_key = var.check_ticket_lambda_s3_key
+  tickets_table_name         = module.submit.tickets_table_name
+  tickets_table_arn          = module.submit.tickets_table_arn
+  lambda_log_retention_days  = 3
 }
 
 module "submit" {

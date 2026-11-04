@@ -28,3 +28,15 @@ variable "submit_lambda_s3_key" {
   default     = "lambdas/submit.zip"
 }
 
+variable "check_ticket_lambda_s3_key" {
+  description = "S3 key for the check-ticket Lambda deployment package in the input bucket"
+  type        = string
+  default     = "lambdas/check-ticket.zip"
+}
+
+variable "authorizer_cache_ttl_seconds" {
+  description = "TTL in seconds for authorizer result caching"
+  type        = number
+  default     = 300
+}
+

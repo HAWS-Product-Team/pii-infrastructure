@@ -5,7 +5,7 @@
 As a platform engineer,  
 I want to provision the AWS infrastructure required to run the `submit` Lambda handler and its dependency `mint-ticket`,  
 so that unauthenticated users can initiate a session, receive a cryptographically secure ticket and session token in DynamoDB, and obtain presigned S3 upload URLs to push statement PDFs directly to S3 under `uploads/<ticketId>/` with minimal latency and optimal resource efficiency.
-
+        
 ---
 
 ## Background & Architecture Overview

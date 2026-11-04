@@ -27,3 +27,18 @@ output "spending_history_url" {
   description = "Direct endpoint URL for POST /spending-history"
   value       = module.api_gateway.spending_history_endpoint_url
 }
+
+output "check_ticket_lambda_arn" {
+  description = "ARN of the check-ticket Lambda function"
+  value       = module.check_ticket.check_ticket_lambda_arn
+}
+
+output "check_ticket_lambda_invoke_arn" {
+  description = "API Gateway invocation ARN for the check-ticket Lambda function"
+  value       = module.check_ticket.check_ticket_lambda_invoke_arn
+}
+
+output "check_ticket_lambda_function_name" {
+  description = "Name of the check-ticket Lambda function"
+  value       = module.check_ticket.check_ticket_lambda_function_name
+}

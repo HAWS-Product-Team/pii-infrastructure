@@ -227,3 +227,36 @@ Terraform has been successfully initialized!
 
 You may now begin working with Terraform. 
 ```
+## Problem: terraform apply errors thusly: ```Error: creating Lambda Function... S3 Error Code: NoSuchKey. S3 Error Message: The specified key does not exist.```
+### Solution: terraform is depending on a zip file that is not present in the S3 bucket
+Look at the line number and see what the zip file is named. Then check the S3 bucket to see if the zip file is present. 
+If it is not, upload the zip file to the S3 bucket.  You can verify what's in S3 thusly:
+
+example using: ```aws s3 ls s3://<bucket-name>/```
+```bash
+➜  pii-infrastructure git:(main) ✗ aws s3 ls 
+2026-05-01 11:38:08 pii-data-pipeline-input-dev
+2026-05-01 11:38:09 pii-data-pipeline-output-dev
+2026-04-06 10:43:23 pii-tf-state
+➜  pii-infrastructure git:(main) ✗ aws s3 ls pii-data-pipeline-input-dev/lambdas/
+                           PRE backups/
+2026-11-02 22:01:15   17140729 check-ticket.zip
+2026-09-06 18:28:39   16568460 merge.zip
+2026-09-02 09:38:19   19696966 normalizer.zip
+2026-08-22 17:51:11   41300960 pii-calculator.zip
+2026-10-13 15:45:52   17018854 submit.zip
+```
+
+Note that lambda zips are build from the pii-application repo.
+
+```bash
+module.check_ticket.aws_lambda_function.check_ticket: Creating...
+╷
+│ Error: creating Lambda Function (pii-check-ticket-dev): operation error Lambda: CreateFunction, https response error StatusCode: 400, RequestID: 86161095-ff00-4b08-862d-9aef058aa638, InvalidParameterValueException: Error occurred while GetObject. S3 Error Code: NoSuchKey. S3 Error Message: The specified key does not exist.
+│ 
+│   with module.check_ticket.aws_lambda_function.check_ticket,
+│   on modules/check-ticket/main.tf line 71, in resource "aws_lambda_function" "check_ticket":
+│   71: resource "aws_lambda_function" "check_ticket" {
+│ 
+╵
+```
