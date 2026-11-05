@@ -61,3 +61,87 @@ Depending on the API, you may also need:
 - `aws_api_gateway_domain_name` and base-path mapping for a custom domain.
 - IAM roles and policies when API Gateway directly invokes AWS services.
 - `OPTIONS` methods and response headers for CORS.
+
+# Updating mock responses with API Gateway
+
+# Troubleshooting
+
+## Problem: I update a mock response but the deployment does not reflect the change
+### Solution:
+0. There is an eventual consistency in this update.  I've seen it take 10 minutes before the change is live.
+So give it ten minutes and then use curl (so you don't need to worry about browser caching) to check:
+```bash
+curl -i 'https://<base url here>/dev/'
+```
+The base url is reported in the terraform plan output.
+
+1. First of all, make sure you're saving the change to the mock response.  I suspect IntelliJ isn't saving out the dirty
+editor before running the terraform plan.
+
+Other possibilities you can rule out by looking at the terraform apply output.
+2. The mock response is not being updated because the deployment is not being redeployed.
+3. The deployment is being redeployed but the change is not being reflected because of a race condition.
+
+#### option 2:
+Rule this out by looking at your terraform plan/apply output. You should see:
+```bash
+module.api_gateway.aws_api_gateway_deployment.pii_api_deployment must be replaced
+...
+module.api_gateway.aws_api_gateway_integration_response.welcome_mock_response will be updated in-place
+...
+module.api_gateway.aws_api_gateway_stage.pii_api_stage will be updated in-place
+...
+```
+
+Which resulted in:
+```bash
+module.api_gateway.aws_api_gateway_deployment.pii_api_deployment: Creation complete
+module.api_gateway.aws_api_gateway_stage.pii_api_stage: Modifications complete
+```
+
+#### option 3
+Perhaps the change in the mock didn't get applied before the deployment was redeployed.
+Perhaps we need to add a wait.
+
+
+```bash
+Terraform will perform the following actions:
+
+  # module.api_gateway.aws_api_gateway_deployment.pii_api_deployment must be replaced
++/- resource "aws_api_gateway_deployment" "pii_api_deployment" {
+      ~ created_date  = "2026-11-05T13:27:21Z" -> (known after apply)
+      ~ execution_arn = "arn:aws:execute-api:us-east-1:226778503410:5m782q7f45/" -> (known after apply)
+      ~ id            = "5ofsqq" -> (known after apply)
+      ~ invoke_url    = "https://5m782q7f45.execute-api.us-east-1.amazonaws.com/" -> (known after apply)
+      ~ triggers      = { # forces replacement
+          ~ "redeployment" = "428eb6a54bc0082198346e131b6a2a7910489657" -> "c371d79227dc019df3b8e3270f59d01f46196825"
+        }
+        # (2 unchanged attributes hidden)
+    }
+
+  # module.api_gateway.aws_api_gateway_integration_response.welcome_mock_response will be updated in-place
+  ~ resource "aws_api_gateway_integration_response" "welcome_mock_response" {
+        id                  = "agir-5m782q7f45-qvnnd6zydj-GET-200"
+      ~ response_templates  = {
+          ~ "application/json" = jsonencode(
+              ~ {
+                  ~ messages = [
+                      ~ "testing: Official inflation rates don't reflect your life. Build a personal inflation index based on what you actually buy, and see how prices really affect you." -> "Official inflation rates don't reflect your life. Build a personal inflation index based on what you actually buy, and see how prices really affect you.",
+                    ]
+                    # (1 unchanged attribute hidden)
+                }
+            )
+        }
+        # (7 unchanged attributes hidden)
+    }
+
+  # module.api_gateway.aws_api_gateway_stage.pii_api_stage will be updated in-place
+  ~ resource "aws_api_gateway_stage" "pii_api_stage" {
+      ~ deployment_id         = "5ofsqq" -> (known after apply)
+        id                    = "ags-5m782q7f45-dev"
+        tags                  = {}
+        # (14 unchanged attributes hidden)
+    }
+
+Plan: 1 to add, 2 to change, 1 to destroy.
+```
