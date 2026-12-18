@@ -109,6 +109,18 @@ variable "input_retention_days" {
   default     = 2
 }
 
+variable "uploads_retention_days" {
+  description = "Upload expiration in whole days; null disables upload expiration until a recovery bound is established."
+  type        = number
+  default     = null
+}
+
+variable "uploads_max_processing_recovery_days" {
+  description = "Operator-confirmed maximum time in days from upload to completion of processing and recovery."
+  type        = number
+  default     = null
+}
+
 variable "output_retention_days" {
   description = "Retention period for S3 output bucket"
   type        = number

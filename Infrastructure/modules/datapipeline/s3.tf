@@ -62,6 +62,36 @@ resource "aws_s3_bucket_lifecycle_configuration" "input" {
       days = var.input_retention_days
     }
   }
+
+  dynamic "rule" {
+    for_each = var.uploads_retention_days == null ? [] : [var.uploads_retention_days]
+    content {
+      id     = "uploads-retention"
+      status = "Enabled"
+
+      filter {
+        prefix = "uploads/"
+      }
+
+      expiration {
+        days = rule.value
+      }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = var.uploads_retention_days == null && var.uploads_max_processing_recovery_days == null ? true : (
+        var.uploads_retention_days == null || var.uploads_max_processing_recovery_days == null ? false : (
+          var.uploads_retention_days > var.uploads_max_processing_recovery_days &&
+          var.uploads_retention_days == floor(var.uploads_retention_days) &&
+          var.uploads_max_processing_recovery_days > 0 &&
+          !startswith("uploads/", var.input_key_prefix) && !startswith(var.input_key_prefix, "uploads/")
+        )
+      )
+      error_message = "Set a whole-day upload retention greater than the positive processing and recovery bound, and use a non-overlapping input prefix."
+    }
+  }
 }
 
 resource "aws_s3_bucket" "output" {

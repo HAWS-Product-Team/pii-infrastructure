@@ -134,7 +134,15 @@ resource "aws_lambda_function" "submit" {
       MAX_FILES                = tostring(var.max_files)
       MAX_TOTAL_BYTES          = tostring(var.max_total_bytes)
       PRESIGNED_EXPIRY_SECONDS = tostring(var.presigned_expiry_seconds)
+      UPLOAD_DEADLINE_SECONDS  = tostring(var.upload_deadline_seconds)
       TICKET_TTL_SECONDS       = tostring(var.ticket_ttl_seconds)
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.presigned_expiry_seconds < var.upload_deadline_seconds && var.upload_deadline_seconds < var.ticket_ttl_seconds
+      error_message = "presigned_expiry_seconds must be less than upload_deadline_seconds, which must be less than ticket_ttl_seconds."
     }
   }
 

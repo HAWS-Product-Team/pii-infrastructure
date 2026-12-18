@@ -1,5 +1,29 @@
 # Concepts we use with API Gateway
 
+## Status endpoint configuration and verification
+
+The calling configuration must provide `status_lambda_invoke_arn` (the Lambda
+API Gateway invoke ARN), `status_lambda_function_name` (the corresponding
+function name or qualified ARN), and `frontend_origin` (one HTTP(S) origin,
+without a trailing slash). Wire these along with the existing module inputs.
+The status function must trust only the authorizer's `ticketId` and return the
+status contract without the secret hash. Because the integration is Lambda
+proxy, the function must include an `Access-Control-Allow-Origin` header on
+all success and error responses that permits the configured frontend origin;
+API Gateway cannot add that header to proxy responses. Gateway-generated errors
+use the configured origin across the API, including existing routes.
+
+Run `terraform init -backend=false`, `terraform validate`, and `terraform test`
+in this directory; the tests use a mocked AWS provider. Before deployment,
+wire the inputs in the calling configuration and review an environment plan.
+After an authorized apply, verify the root `upload-status` link and send an
+unauthenticated `OPTIONS /pii-report-status` request with `Origin` and
+`Access-Control-Request-Headers: authorization`; check the CORS headers.
+Verify missing/invalid credentials are denied, a valid ticket returns only its
+own status, and both Lambda and gateway error responses are readable from the
+frontend origin. Use synthetic tickets and do not log credentials. Confirm a
+subsequent plan is clean.
+
 ## Core API Gateway resources
 
 For a REST API defined with Terraform/OpenTofu, the typical resource chain is:

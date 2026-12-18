@@ -44,6 +44,12 @@ variable "presigned_expiry_seconds" {
   default     = 900
 }
 
+variable "upload_deadline_seconds" {
+  description = "Upload deadline in seconds (default: 1 hour); requires a compatible Submit artifact"
+  type        = number
+  default     = 3600
+}
+
 variable "ticket_ttl_seconds" {
   description = "Ticket session expiration time in seconds (default: 24 hours)"
   type        = number

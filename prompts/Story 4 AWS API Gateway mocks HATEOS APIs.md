@@ -1,130 +1,91 @@
-# Story 4 AWS API Gateway mocks HATEOAS APIs
+# Story 4 — API Gateway HATEOAS flow
 
-Create a public regional REST API Gateway with mock integrations so our webdevs can build a client.  Building a client
-is out of scope for Story 4.  Identity token is out of scope for Story 4. The API Gateway
-should be built in its own Terraform module, terraform/api-gateway.  API Gateway will serve 
-from the path `/api/v1/`.
-The client should only need to know the initial `/welcome` endpoint. All subsequent actions should be discoverable through HATEOAS links returned by the API.
-PII in this context means personal inflation index.
+This document updates the original mock API story to reflect the current infrastructure configuration. PII means personal inflation index. The frontend is outside the scope of this infrastructure repository; this is a handoff for its development, not proof of what is deployed.
 
+## Sources and scope
 
-## Link format
+- [API Gateway routes, integrations, authorization and CORS](../Infrastructure/modules/api-gateway/main.tf)
+- [Current welcome and report mocks](../Infrastructure/modules/api-gateway/mocks.tf)
+- [API Gateway outputs](../Infrastructure/modules/api-gateway/outputs.tf)
+- [Submit and direct upload design](Story%2010%20Ticket%20number.md)
+- [Ticket authentication design](Story%2011%20Check%20Ticket.md)
+- [Input bucket CORS](../Infrastructure/modules/datapipeline/s3.tf)
 
-Each link object should include:
+Terraform configures the API stage using the environment name and exposes its base URL as the module output `stage_invoke_url`. The welcome endpoint is the stage root, not `/api/v1/welcome`. Deployment state and the behavior of Lambda packages maintained outside this repository must be verified separately.
 
-- `rel`
-- `href`
-- `method`
-- optional `title`
-- optional `type`
+## Routes
 
-# Graphical interface flow
-- Welcome
-Server returns the upload link. Client discovers first action.
+Paths below are relative to the configured stage base URL.
 
-- Establish Purchase History
-Client posts file. Server responds with status link. (It's out of scope to add the session token to the header at this time.
-and it's out of scope for unaccepted files to be uploaded.)
+| Method and path | Authorization | Integration |
+| --- | --- | --- |
+| `GET /` | None | Welcome mock |
+| `POST /spending-history` | None | Submit Lambda proxy |
+| `GET /pii-report-status` | Ticket authorizer | Status Lambda proxy |
+| `GET /pii-report` | Ticket authorizer | Report mock |
 
-- PII Report Status
-Client polls status endpoint. Server returns progress and eventual summary link.
+The welcome and report mocks return links containing `rel` and `href`; they do not include `method`, `type`, or `title`. Clients should discover subsequent actions by relation rather than hard-coding paths, but must know the HTTP method for each supported action. Treat links as untrusted: validate their destinations before sending credentials. The configured mock links start with `/` but are intended as API resource paths; resolve them against the configured stage base without dropping the stage, and do not send credentials to other origins.
 
-- PII Report Summary
-Server returns PII (CPI category links are out of scope for this story.).
+## Welcome: `GET /`
 
-# Endpoints
-The following endpoints all start from the same domain and path of `/api/v1/`.  So Get /welcome would have the path of:
-`<domain>/api/v1/welcome`.
+The configured mock returns HTTP 200 with this JSON body:
 
-## GET /welcome
-Returns the first available action.
-
-Response will be:
-HTTP 200
-type: application/json
 ```json
 {
-  "message": "Money is an important resource we all care about. We can help you get insight as to how it's being used.",
-  "title" : "Personal Inflation Index",
-  "links": [           
-    {
-      "rel": "upload-purchase-history", 
-      "href": "/establish-purchase-history",
-      "method": "POST",
-      "type": "multipart/form-data",
-      "title": "Upload purchase history"
-    }
-  ]
-}
-```
-
-## POST /establish-purchase-history
-Mock upload endpoint. No real file processing is required.
-
-response will be:
-HTTP 202
-```json
-{
-  "message": "Your privacy is important. We are anonymizing your data so no-one can attribute how you spend your money to you personally. Then we pass the data through our machine learning algorithm. Your information will be encrypted on our servers as a precaution. After you get your report, the data is removed.",
-  "status": "ACCEPTED",
+  "messages": [
+    "Official inflation rates don't reflect your life. Build a personal inflation index based on what you actually buy, and see how prices really affect you."
+  ],
   "links": [
-    {
-      "rel": "pii-report-status",
-      "href": "/pii-report-status",
-      "method": "GET",
-      "type": "application/json",
-      "title": "Check report status"
-    }
+    {"rel": "upload", "href": "/spending-history"},
+    {"rel": "upload-status", "href": "/pii-report-status"}
   ]
 }
 ```
 
-## GET /pii-report-status
-Returns mock completed processing state.
+Display the messages as text and offer the upload action. The status link can also be used by a returning user who has retained valid ticket credentials.
 
-response will be:
-HTTP 200
+## Upload spending history: `POST /spending-history`
+
+The endpoint is an unauthenticated Lambda proxy, not a mock multipart upload. The [submit design](Story%2010%20Ticket%20number.md#background--architecture-overview) describes a JSON manifest with a `files` array; it expects a ticket and secret plus presigned URLs for direct PDF uploads to S3. Its acceptance criteria describe response fields `ticketId`, `secret`, `uploadPrefix`, and `uploads`, but the exact manifest and response schemas must be confirmed against the actual Lambda or deployed API.
+
+Allow selection and review of PDFs, submit the manifest using the `upload` link, and upload each file to its corresponding presigned URL with `PUT` and `Content-Type: application/pdf`. Show per-file progress and errors; do not treat the upload as complete if any file fails. Handle expired URLs and network errors without exposing them. Agree on a recovery strategy for the secret, which the submit design says is returned only once.
+
+## Report status: `GET /pii-report-status`
+
+This route uses a status Lambda proxy, not the original completed-status mock. Both status and report routes use the `TicketAuth` TOKEN authorizer. The [ticket design](Story%2011%20Check%20Ticket.md#authorization-header-contract) specifies:
+
+```http
+Authorization: Ticket <ticket_id>:<secret>
+```
+
+Show the status and any progress returned by the backend. Poll while processing, stop on completion or terminal failure, and offer recovery for transient errors. Follow a returned report link when available. Confirm status values, response and link schemas, polling interval, and expiration behavior against the Lambda or deployed API; this infrastructure does not define them. Gateway responses configure JSON messages `Unauthorized` for HTTP 401 and `Access Denied` for HTTP 403.
+
+## Report: `GET /pii-report`
+
+With ticket authorization, the configured mock returns HTTP 200 with this JSON body:
+
 ```json
 {
-  "message": "Your report is ready!",
-  "status": "COMPLETE",
-  "progressPercent": 100,
+  "message": "Your personal inflation is 14.",
   "links": [
-    {
-      "rel": "pii-report-summary",
-      "href": "/pii-summary",
-      "method": "GET",
-      "type": "application/json",
-      "title": "View Personal Inflation summary"
-    }
+    {"rel": "self", "href": "/pii-report"}
   ]
 }
 ```
 
-## GET /pii-summary
-response will be:
-HTTP 200
-```json
-{
-  "message": "Your purchasing data is compared with the national average. This is your personal inflation index and report. Please Print your report or save this page as it will be removed from our servers to protect your privacy.",
-  "personalInflation": 6.2,
-  "nationalCPI": 3.1,
-  "links": []
-}
-```
+Display the response and offer print/save, but clearly identify this as mock data, not a real calculation. The mock does not provide the old `personalInflation` or `nationalCPI` fields.
 
-# Acceptance criteria
-- A public AWS API Gateway mock API is created using Terraform.
-- The API requires no authentication.
-- Terraform outputs the API invoke URL.
-- The API exposes the following endpoints under `/api/v1`:
-  - `GET /welcome`
-  - `POST /establish-purchase-history`
-  - `GET /pii-report-status`
-  - `GET /pii-summary`
-- Every response uses `application/json`.
-- Every response contains HATEOAS `links` where a next action is available.
-- Link objects include at least `rel`, `href`, and `method`.
-- The status endpoint returns mock `COMPLETE` status and a summary link.
-- The summary endpoint returns mock PII, national CPI
-- Web developers can navigate the full flow by following links without hard-coding endpoint paths other than the initial `/welcome` URL.
+## Frontend safety and integration
+
+- Render server messages as text, not HTML; provide accessible labels, keyboard navigation, loading states, and clear recovery actions.
+- Keep ticket secrets and presigned URLs out of logs, analytics, and browser URLs. Send ticket credentials only to validated API destinations, never to S3 upload URLs.
+- Handle missing links, failed or expired uploads, network errors, unauthorized or expired tickets, and unexpected responses without exposing sensitive details.
+- The welcome mock sets `Access-Control-Allow-Origin: *`. The status route configures an `OPTIONS` response for the configured frontend origin and `Content-Type,Authorization`; Gateway error responses also configure CORS. The input bucket configures CORS for `PUT`. These settings do not establish end-to-end browser CORS for every route or Lambda response; verify preflight, success, and error responses in the target deployment.
+- Confirm upload limits, privacy and retention wording, credential recovery, and retry behavior before presenting them as guarantees.
+
+## Acceptance checks for the frontend handoff
+
+- The client starts at the configured stage root and discovers the upload and status actions by relation.
+- A user can submit a supported manifest, upload PDFs directly, view status, and follow an available report link; failures and missing links are handled.
+- Credentials are only sent to trusted API destinations, and mock report data is clearly identified.
+- Mocked frontend tests cover navigation, upload failures, status polling, authorization failures, missing links, and credential protection. Confirm the full flow and CORS against the deployed API once the Lambda contracts are available.

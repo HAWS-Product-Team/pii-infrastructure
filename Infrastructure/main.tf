@@ -5,7 +5,7 @@ terraform {
       version = "~> 5.0"
     }
   }
-  required_version = ">= 1.0"
+  required_version = ">= 1.3"
 }
 
 
@@ -111,6 +111,9 @@ module "api_gateway" {
   check_ticket_lambda_arn        = module.check_ticket.check_ticket_lambda_arn
   check_ticket_lambda_invoke_arn = module.check_ticket.check_ticket_lambda_invoke_arn
   authorizer_cache_ttl_seconds   = var.authorizer_cache_ttl_seconds
+  status_lambda_invoke_arn       = module.upload_watcher.status_invoke_arn
+  status_lambda_function_name    = module.upload_watcher.function_names["status"]
+  frontend_origin                = var.frontend_origin
 }
 
 module "check_ticket" {
@@ -142,11 +145,90 @@ module "datapipeline" {
   app_name    = var.app_name
   aws_region  = var.aws_region
 
+  uploads_retention_days               = var.uploads_retention_days
+  uploads_max_processing_recovery_days = var.uploads_max_processing_recovery_days
+
   existing_vpc_id = aws_vpc.main.id
 
   existing_subnet_ids = [
     aws_subnet.public_a.id,
     aws_subnet.public_b.id
   ]
+}
+
+data "aws_caller_identity" "current" {}
+
+module "upload_watcher" {
+  source = "./modules/upload-watcher"
+
+  app_name                = var.app_name
+  environment             = var.environment
+  artifact_bucket_name    = module.datapipeline.input_bucket_name
+  artifact_key            = var.upload_watcher_s3_key
+  artifact_object_version = var.upload_watcher_s3_object_version
+  uploads_bucket_name     = module.datapipeline.input_bucket_name
+  uploads_bucket_arn      = module.datapipeline.input_bucket_arn
+  output_bucket_name      = module.datapipeline.output_bucket_name
+  tickets_table_name      = module.submit.tickets_table_name
+  tickets_table_arn       = module.submit.tickets_table_arn
+  state_machine_arn       = module.datapipeline.state_machine_arn
+  source_account_id       = data.aws_caller_identity.current.account_id
+  alarm_actions           = var.upload_watcher_alarm_actions
+}
+
+resource "aws_s3_bucket_notification" "upload_watcher" {
+  bucket      = module.datapipeline.input_bucket_name
+  eventbridge = var.existing_s3_eventbridge_notification
+
+  lambda_function {
+    lambda_function_arn = module.upload_watcher.function_arns["watcher"]
+    events              = ["s3:ObjectCreated:*"]
+    filter_prefix       = "uploads/"
+  }
+
+  dynamic "lambda_function" {
+    for_each = var.existing_s3_lambda_notifications
+    content {
+      id                  = lambda_function.value.id
+      lambda_function_arn = lambda_function.value.arn
+      events              = lambda_function.value.events
+      filter_prefix       = lambda_function.value.filter_prefix
+      filter_suffix       = lambda_function.value.filter_suffix
+    }
+  }
+
+  dynamic "queue" {
+    for_each = var.existing_s3_queue_notifications
+    content {
+      id            = queue.value.id
+      queue_arn     = queue.value.arn
+      events        = queue.value.events
+      filter_prefix = queue.value.filter_prefix
+      filter_suffix = queue.value.filter_suffix
+    }
+  }
+
+  dynamic "topic" {
+    for_each = var.existing_s3_topic_notifications
+    content {
+      id            = topic.value.id
+      topic_arn     = topic.value.arn
+      events        = topic.value.events
+      filter_prefix = topic.value.filter_prefix
+      filter_suffix = topic.value.filter_suffix
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.existing_s3_notifications_reviewed && false
+      error_message = "The watcher pipeline input contract is not implemented; reconcile and test the pipeline before enabling this notification."
+    }
+
+    precondition {
+      condition     = var.existing_s3_notifications_reviewed && module.upload_watcher.watcher_permission_id != ""
+      error_message = "Review the deployed bucket notification and configure all existing destinations before setting existing_s3_notifications_reviewed to true."
+    }
+  }
 }
 

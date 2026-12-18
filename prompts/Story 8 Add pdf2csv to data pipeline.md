@@ -40,9 +40,9 @@ Implementing Merge is out of scope for this story.
 
 ```text 
 Step Functions State Machine | 
-v s3://<input-bucket>/<ticket number>/uploads/*.pdf |
+v s3://<input-bucket>/uploads/<ticket number>/*.pdf |
 v Task 1: run Normalizer -> *.csv |
-v s3://<input-bucket>/<ticket number>/uploads/*.csv |
+v s3://<input-bucket>/uploads/<ticket number>/*.csv |
 v Task 2: merge -> anonymized.csv |
 v s3://<input-bucket>/<ticket number>/anonymized.csv |
 v Task 3: Submit Classifier AWS Batch Job | 
@@ -57,7 +57,7 @@ The Step Functions execution should accept an input payload similar to:
 ```json
 {
   "ticket": "123456789",
-  "uploads": "s3://pii-data-pipeline-input-dev/123456789/uploads/",
+  "uploads": "s3://pii-data-pipeline-input-dev/uploads/123456789/",
   "inputCsv": "s3://pii-data-pipeline-input-dev/123456789/anonymized.csv",
   "classifiedCsv": "s3://pii-data-pipeline-input-dev/123456789/classified.csv",
   "piiReportJson": "s3://pii-data-pipeline-output-dev/123456789/pii-report.json"
@@ -97,7 +97,7 @@ The Normalizer Lambda receives an event:
 ```json 
 { 
   "ticket": "123456789", 
-  "uploads": "s3://pii-data-pipeline-input-dev/123456789/uploads"
+  "uploads": "s3://pii-data-pipeline-input-dev/uploads/123456789"
 }
 ```
 
@@ -106,7 +106,7 @@ The Lambda response includes execution information for Step Functions observabil
 { 
   "ticket": "123456789", 
   "status": "SUCCEEDED", 
-  "uploads": "s3://pii-data-pipeline-input-dev/123456789/uploads"
+  "uploads": "s3://pii-data-pipeline-input-dev/uploads/123456789"
 }
 ```
 
@@ -136,9 +136,9 @@ Update the Terraform module datapipeline to include:
 
 The Normalizer Lambda execution role provides:
 
-- Read `*.pdf` from the input bucket's <ticket>/uploads path (`s3:GetObject`).
+- Read `*.pdf` from the input bucket's `uploads/<ticket>` path (`s3:GetObject`).
 - List objects in the input bucket (`s3:ListBucket`) to discover uploaded PDFs.
-- Write `*.csv` to the input bucket's <ticket>/uploads path (`s3:PutObject`).
+- Write `*.csv` to the input bucket's `uploads/<ticket>` path (`s3:PutObject`).
 - Write logs to CloudWatch.
 
 ## Retry and Error Handling
@@ -204,7 +204,7 @@ The application repository provides the Normalizer Lambda handler and package ar
 ## Clarifications and Decisions
 
 - **Lambda Runtime and Handler:** `python3.12` runtime with handler `lambda_function.lambda_handler` (configurable via variables).
-- **uploads Path:** The definitive path is `s3://<input-bucket>/<ticket-number>/uploads`.
+- **uploads Path:** The definitive path is `s3://<input-bucket>/uploads/<ticket-number>`.
 - **Intermediate Storage:** The `input-bucket` is used for all intermediate pipeline artifacts.
 - **Workflow Input Structure:** Explicit `ticket` field in the execution input JSON along with `uploads`, `inputCsv`, `classifiedCsv`, and `piiReportJson`.
 - **Lambda Networking:** The Normalizer Lambda runs in the default Lambda service network (not VPC-attached).

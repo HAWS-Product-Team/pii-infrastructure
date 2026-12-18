@@ -41,3 +41,4 @@ terraform.rc
 Infrastructure/terraform.tfvars
 Infrastructure/plan.txt
 Infrastructure/tfplan
+*.bkp

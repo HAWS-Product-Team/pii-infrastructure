@@ -126,6 +126,7 @@ resource "aws_iam_role_policy_attachment" "step_functions_policy_attach" {
 resource "aws_sfn_state_machine" "data_pipeline" {
   name     = "${var.app_name}-data-pipeline-${var.environment}"
   role_arn = aws_iam_role.step_functions_role.arn
+  type     = "STANDARD"
 
   definition = jsonencode({
     Comment = "Data Pipeline State Machine orchestrating Normalizer Lambda, Merge Lambda, Batch Classifier, and PIICalculation Lambda"
@@ -240,7 +241,7 @@ resource "aws_sfn_state_machine" "data_pipeline" {
 
   logging_configuration {
     log_destination        = "${aws_cloudwatch_log_group.step_functions.arn}:*"
-    include_execution_data = true
+    include_execution_data = false
     level                  = "ALL"
   }
 

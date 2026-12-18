@@ -42,3 +42,13 @@ output "check_ticket_lambda_function_name" {
   description = "Name of the check-ticket Lambda function"
   value       = module.check_ticket.check_ticket_lambda_function_name
 }
+
+output "upload_watcher_function_names" {
+  description = "Watcher, sweeper, and status Lambda function names"
+  value       = module.upload_watcher.function_names
+}
+
+output "upload_watcher_failure_queue_urls" {
+  description = "Queues containing failed watcher and scheduled invocations"
+  value       = module.upload_watcher.failure_queue_urls
+}

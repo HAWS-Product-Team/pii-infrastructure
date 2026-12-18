@@ -31,7 +31,7 @@ passed inline through Step Functions state.
 ## Existing Architecture
 There are two S3 buckets:
 - `input-bucket`: Holds initial user uploads and intermediate artifacts used and produced across pipeline stages. 
-  Normalizer creates multiple CSV files in `<ticket>/uploads/` that Merge consolidates into a single CSV called `purchase_data.csv` at `<ticket>/purchase_data.csv`. `purchase_data.csv` is subsequently consumed by Classifier (Batch).
+  Normalizer creates multiple CSV files in `uploads/<ticket>/` that Merge consolidates into a single CSV called `purchase_data.csv` at `<ticket>/purchase_data.csv`. `purchase_data.csv` is subsequently consumed by Classifier (Batch).
 - `output-bucket`: Holds final pipeline outputs (e.g., `pii-report.json`). It is not used by Merge.
 
 `s3.tf` refers to these buckets as:
@@ -43,9 +43,9 @@ This is the standard for input and output file creation for all Step Functions s
 
 ```text 
 Step Functions State Machine | 
-v s3://<input-bucket>/<ticket number>/uploads/*.pdf |
+v s3://<input-bucket>/uploads/<ticket number>/*.pdf |
 v Task 1: run Normalizer -> *.csv |
-v s3://<input-bucket>/<ticket number>/uploads/*.csv |
+v s3://<input-bucket>/uploads/<ticket number>/*.csv |
 v Task 2: merge -> purchase_data.csv |
 v s3://<input-bucket>/<ticket number>/purchase_data.csv |
 v Task 3: Submit Classifier AWS Batch Job | 
@@ -60,7 +60,7 @@ The Step Functions execution accepts an input payload structured as:
 ```json
 {
   "ticket": "123456789",
-  "uploads": "s3://pii-data-pipeline-input-dev/123456789/uploads/",
+  "uploads": "s3://pii-data-pipeline-input-dev/uploads/123456789/",
   "inputCsv": "s3://pii-data-pipeline-input-dev/123456789/purchase_data.csv",
   "classifiedCsv": "s3://pii-data-pipeline-input-dev/123456789/classified.csv",
   "piiReportJson": "s3://pii-data-pipeline-output-dev/123456789/pii-report.json"
@@ -122,7 +122,7 @@ The Merge Lambda receives an event matching the kebab-case key format used by th
 ```json 
 { 
   "ticket": "123456789", 
-  "input-s3-uri": "s3://pii-data-pipeline-input-dev/123456789/uploads",
+  "input-s3-uri": "s3://pii-data-pipeline-input-dev/uploads/123456789",
   "output-s3-uri": "s3://pii-data-pipeline-input-dev/123456789/purchase_data.csv"
 }
 ```
@@ -167,7 +167,7 @@ Update the Terraform module `datapipeline` to include:
 
 The Merge Lambda execution role provides:
 
-- Read `*.csv` files from the input bucket's `<ticket>/uploads/` path (`s3:GetObject`).
+- Read `*.csv` files from the input bucket's `uploads/<ticket>/` path (`s3:GetObject`).
 - List objects in the input bucket (`s3:ListBucket`) to discover CSVs in the uploads directory.
 - Write merged `purchase_data.csv` to the input bucket's `<ticket>/` path (`s3:PutObject`).
 - Write logs to CloudWatch (`logs:CreateLogStream`, `logs:PutLogEvents`).
@@ -243,7 +243,7 @@ The infrastructure provides:
 - **Lambda Package & S3 Key:** The deployment package artifact is located in the input S3 bucket at `lambdas/merge.zip`.
 - **Lambda Runtime and Handler:** `python3.12` runtime with three-part handler `merge.lambda_handler.handler` (configurable via `var.merge_lambda_handler`).
 - **Lambda Event Contract:** Uses kebab-case keys (`ticket`, `input-s3-uri`, `output-s3-uri`) matching Normalizer and PIICalculator Lambda conventions.
-- **Input Path:** `s3://<input-bucket>/<ticket-number>/uploads/` (mapped from workflow `$.uploads`).
+- **Input Path:** `s3://<input-bucket>/uploads/<ticket-number>/` (mapped from workflow `$.uploads`).
 - **Output Path:** `s3://<input-bucket>/<ticket-number>/purchase_data.csv` (mapped from workflow `$.inputCsv`).
 - **S3 Bucket Permissions:** Merge Lambda execution role is strictly scoped to the input bucket; the output bucket is not used by Merge.
 - **Step Functions ResultPath:** `$.mergeResult`.

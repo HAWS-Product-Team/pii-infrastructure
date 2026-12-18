@@ -20,6 +20,31 @@ Classifier (via AWS Batch), and PII-Calculator (via AWS Lambda).
 
 ## Operations Manual
 
+### Upload watcher compatibility and retention
+
+The current state machine requires `uploads`, `ticket`, `inputCsv`, `classifiedCsv`, and
+`piiReportJson`. The upload watcher instead starts it with only `input-s3-uri` and the
+ticket as the execution name. These contracts are not compatible. Story 7 names the
+merged CSV `anonymized.csv`, while Story 9 names it `purchase_data.csv`; Stories 8 and
+9 also use `<ticket>/uploads/` rather than `uploads/<ticket>`. Verify the deployed
+normalizer and merge artifacts, including prefix handling and output paths, before
+adding an adapter or enabling watcher starts. A successful StartExecution does not
+mean that processing succeeded.
+
+Upload expiration is disabled by default; the existing `input/` lifecycle rule is
+unchanged. To enable it, first determine the maximum elapsed time from the first
+upload through all processing and operational recovery, then pass both
+`uploads_max_processing_recovery_days` and a greater whole number of
+`uploads_retention_days` to the datapipeline module in the root configuration. These
+are module inputs, not root variables; root wiring is deliberately left to the
+deployment owner. The existing input prefix must not overlap `uploads/`. Review the
+deployed bucket lifecycle configuration and a plan before applying. S3 lifecycle
+expiration is asynchronous and is not an exact deletion deadline.
+
+The workflow is explicitly Standard and CloudWatch execution payload logging is
+disabled. Standard execution history and application logs may still contain
+sensitive data; restrict access and review those logs separately.
+
 ### 1. Container Image Management
 
 The pipeline runs on **Fargate ARM64 (Graviton-equivalent)**. You must build your container image for the 

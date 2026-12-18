@@ -40,3 +40,79 @@ variable "authorizer_cache_ttl_seconds" {
   default     = 300
 }
 
+variable "frontend_origin" {
+  description = "Actual frontend origin allowed to call the status API"
+  type        = string
+}
+
+variable "upload_watcher_s3_key" {
+  description = "S3 key of the verified upload watcher package"
+  type        = string
+  default     = "lambdas/upload-watcher.zip"
+}
+
+variable "upload_watcher_s3_object_version" {
+  description = "Version of the published watcher package; change for every release"
+  type        = string
+}
+
+variable "upload_watcher_alarm_actions" {
+  description = "SNS or other alarm action ARNs for watcher failures"
+  type        = list(string)
+  default     = []
+}
+
+variable "uploads_retention_days" {
+  description = "Whole-day uploads retention, greater than the processing and recovery bound"
+  type        = number
+}
+
+variable "uploads_max_processing_recovery_days" {
+  description = "Operator-confirmed maximum processing and recovery duration in days"
+  type        = number
+}
+
+variable "existing_s3_notifications_reviewed" {
+  description = "Confirm all deployed bucket notification destinations were inspected and configured below"
+  type        = bool
+  default     = false
+}
+
+variable "existing_s3_eventbridge_notification" {
+  type    = bool
+  default = false
+}
+
+variable "existing_s3_lambda_notifications" {
+  type = list(object({
+    id            = string
+    arn           = string
+    events        = list(string)
+    filter_prefix = optional(string)
+    filter_suffix = optional(string)
+  }))
+  default = []
+}
+
+variable "existing_s3_queue_notifications" {
+  type = list(object({
+    id            = string
+    arn           = string
+    events        = list(string)
+    filter_prefix = optional(string)
+    filter_suffix = optional(string)
+  }))
+  default = []
+}
+
+variable "existing_s3_topic_notifications" {
+  type = list(object({
+    id            = string
+    arn           = string
+    events        = list(string)
+    filter_prefix = optional(string)
+    filter_suffix = optional(string)
+  }))
+  default = []
+}
+

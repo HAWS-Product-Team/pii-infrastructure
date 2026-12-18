@@ -140,6 +140,65 @@ resource "aws_api_gateway_method" "pii_report_status_get" {
   authorizer_id = aws_api_gateway_authorizer.ticket_auth.id
 }
 
+resource "aws_api_gateway_integration" "pii_report_status" {
+  rest_api_id             = aws_api_gateway_rest_api.pii_api.id
+  resource_id             = aws_api_gateway_resource.pii_report_status.id
+  http_method             = aws_api_gateway_method.pii_report_status_get.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = var.status_lambda_invoke_arn
+}
+
+resource "aws_lambda_permission" "apigw_status" {
+  statement_id  = "AllowAPIGatewayInvokeStatus"
+  action        = "lambda:InvokeFunction"
+  function_name = var.status_lambda_function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.pii_api.execution_arn}/${var.environment}/GET${aws_api_gateway_resource.pii_report_status.path}"
+}
+
+resource "aws_api_gateway_method" "pii_report_status_options" {
+  rest_api_id   = aws_api_gateway_rest_api.pii_api.id
+  resource_id   = aws_api_gateway_resource.pii_report_status.id
+  http_method   = "OPTIONS"
+  authorization = "NONE"
+}
+
+resource "aws_api_gateway_integration" "pii_report_status_options" {
+  rest_api_id = aws_api_gateway_rest_api.pii_api.id
+  resource_id = aws_api_gateway_resource.pii_report_status.id
+  http_method = aws_api_gateway_method.pii_report_status_options.http_method
+  type        = "MOCK"
+  request_templates = {
+    "application/json" = "{\"statusCode\": 200}"
+  }
+}
+
+resource "aws_api_gateway_method_response" "pii_report_status_options" {
+  rest_api_id = aws_api_gateway_rest_api.pii_api.id
+  resource_id = aws_api_gateway_resource.pii_report_status.id
+  http_method = aws_api_gateway_method.pii_report_status_options.http_method
+  status_code = "200"
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin"  = true
+    "method.response.header.Access-Control-Allow-Headers" = true
+    "method.response.header.Access-Control-Allow-Methods" = true
+  }
+}
+
+resource "aws_api_gateway_integration_response" "pii_report_status_options" {
+  rest_api_id = aws_api_gateway_rest_api.pii_api.id
+  resource_id = aws_api_gateway_resource.pii_report_status.id
+  http_method = aws_api_gateway_method.pii_report_status_options.http_method
+  status_code = aws_api_gateway_method_response.pii_report_status_options.status_code
+  response_parameters = {
+    "method.response.header.Access-Control-Allow-Origin"  = "'${var.frontend_origin}'"
+    "method.response.header.Access-Control-Allow-Headers" = "'Content-Type,Authorization'"
+    "method.response.header.Access-Control-Allow-Methods" = "'GET,OPTIONS'"
+  }
+  depends_on = [aws_api_gateway_integration.pii_report_status_options]
+}
+
 resource "aws_api_gateway_method" "pii_report_get" {
   rest_api_id   = aws_api_gateway_rest_api.pii_api.id
   resource_id   = aws_api_gateway_resource.pii_report.id
@@ -155,7 +214,7 @@ resource "aws_api_gateway_gateway_response" "unauthorized" {
   status_code   = "401"
 
   response_parameters = {
-    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'*'"
+    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'${var.frontend_origin}'"
     "gatewayresponse.header.Access-Control-Allow-Headers" = "'Content-Type,Authorization'"
   }
 
@@ -170,12 +229,30 @@ resource "aws_api_gateway_gateway_response" "access_denied" {
   status_code   = "403"
 
   response_parameters = {
-    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'*'"
+    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'${var.frontend_origin}'"
     "gatewayresponse.header.Access-Control-Allow-Headers" = "'Content-Type,Authorization'"
   }
 
   response_templates = {
     "application/json" = "{\"message\": \"Access Denied\"}"
+  }
+}
+
+resource "aws_api_gateway_gateway_response" "default_4xx" {
+  rest_api_id   = aws_api_gateway_rest_api.pii_api.id
+  response_type = "DEFAULT_4XX"
+  response_parameters = {
+    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'${var.frontend_origin}'"
+    "gatewayresponse.header.Access-Control-Allow-Headers" = "'Content-Type,Authorization'"
+  }
+}
+
+resource "aws_api_gateway_gateway_response" "default_5xx" {
+  rest_api_id   = aws_api_gateway_rest_api.pii_api.id
+  response_type = "DEFAULT_5XX"
+  response_parameters = {
+    "gatewayresponse.header.Access-Control-Allow-Origin"  = "'${var.frontend_origin}'"
+    "gatewayresponse.header.Access-Control-Allow-Headers" = "'Content-Type,Authorization'"
   }
 }
 
@@ -190,17 +267,22 @@ resource "aws_api_gateway_deployment" "pii_api_deployment" {
       aws_api_gateway_method.welcome_get,
       aws_api_gateway_method.spending_history_post,
       aws_api_gateway_method.pii_report_status_get,
+      aws_api_gateway_method.pii_report_status_options,
       aws_api_gateway_method.pii_report_get,
       aws_api_gateway_authorizer.ticket_auth,
       aws_iam_role_policy.invocation_policy,
       aws_api_gateway_gateway_response.unauthorized,
       aws_api_gateway_gateway_response.access_denied,
+      aws_api_gateway_gateway_response.default_4xx,
+      aws_api_gateway_gateway_response.default_5xx,
       aws_api_gateway_integration.welcome_mock,
       aws_api_gateway_integration_response.welcome_mock_response,
       aws_api_gateway_integration.spending_history,
       aws_lambda_permission.apigw_submit,
-      aws_api_gateway_integration.pii_report_status_mock,
-      aws_api_gateway_integration_response.pii_report_status_mock_response,
+      aws_api_gateway_integration.pii_report_status,
+      aws_api_gateway_integration.pii_report_status_options,
+      aws_api_gateway_method_response.pii_report_status_options,
+      aws_api_gateway_integration_response.pii_report_status_options,
       aws_api_gateway_integration.pii_report_mock,
       aws_api_gateway_integration_response.pii_report_mock_response
     ]))
@@ -211,12 +293,14 @@ resource "aws_api_gateway_deployment" "pii_api_deployment" {
     aws_api_gateway_integration.welcome_mock,
     aws_api_gateway_integration_response.welcome_mock_response,
     aws_api_gateway_integration.spending_history,
-    aws_api_gateway_integration.pii_report_status_mock,
-    aws_api_gateway_integration_response.pii_report_status_mock_response,
+    aws_api_gateway_integration.pii_report_status,
+    aws_api_gateway_integration_response.pii_report_status_options,
     aws_api_gateway_integration.pii_report_mock,
     aws_api_gateway_integration_response.pii_report_mock_response,
     aws_api_gateway_gateway_response.unauthorized,
-    aws_api_gateway_gateway_response.access_denied
+    aws_api_gateway_gateway_response.access_denied,
+    aws_api_gateway_gateway_response.default_4xx,
+    aws_api_gateway_gateway_response.default_5xx
   ]
 
   lifecycle {
