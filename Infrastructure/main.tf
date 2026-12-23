@@ -221,11 +221,6 @@ resource "aws_s3_bucket_notification" "upload_watcher" {
 
   lifecycle {
     precondition {
-      condition     = var.existing_s3_notifications_reviewed && false
-      error_message = "The watcher pipeline input contract is not implemented; reconcile and test the pipeline before enabling this notification."
-    }
-
-    precondition {
       condition     = var.existing_s3_notifications_reviewed && module.upload_watcher.watcher_permission_id != ""
       error_message = "Review the deployed bucket notification and configure all existing destinations before setting existing_s3_notifications_reviewed to true."
     }

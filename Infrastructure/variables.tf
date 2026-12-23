@@ -52,8 +52,9 @@ variable "upload_watcher_s3_key" {
 }
 
 variable "upload_watcher_s3_object_version" {
-  description = "Version of the published watcher package; change for every release"
+  description = "Optional S3 version ID of the published watcher package"
   type        = string
+  default     = null
 }
 
 variable "upload_watcher_alarm_actions" {

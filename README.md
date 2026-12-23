@@ -71,6 +71,67 @@ AWS_PROFILE=pii-infrastructure terraform plan
 # Executing terraform
 Run the commands from the `Infrastructure` directory as that's where the "main" terraform files are located.
 
+## Manual dev Lambda deployment
+Use this procedure for the submit and upload-watcher ZIPs when S3 versioning is not
+enabled. The watcher ZIP is shared by the watcher, sweeper, and status functions.
+
+1. Confirm the AWS account, region, and dev uploads/artifact bucket. Upload each
+   updated ZIP to a new, distinct key that has not been used for that package:
+
+   ```bash
+   aws s3 cp <submit.zip> s3://<dev-bucket>/lambdas/submit-dev-release-1.zip
+   aws s3 cp <watcher.zip> s3://<dev-bucket>/lambdas/upload-watcher-dev-release-1.zip
+   ```
+
+2. In your local `Infrastructure/terraform.tfvars`, set the keys to match the uploads:
+
+   ```hcl
+   submit_lambda_s3_key   = "lambdas/submit-dev-release-1.zip"
+   upload_watcher_s3_key  = "lambdas/upload-watcher-dev-release-1.zip"
+   ```
+
+   Remove any `upload_watcher_s3_object_version` assignment so its default is used.
+   Keep `existing_s3_notifications_reviewed = true` and the reviewed existing
+   notification destinations. Do not share the variable file or its secrets.
+3. From `Infrastructure`, create and review a plan:
+
+   ```bash
+   terraform plan -out=dev.tfplan
+   ```
+
+   Confirm it targets dev and shows the intended new keys for submit and all three
+   watcher handlers. Review all other changes, then apply the reviewed plan:
+
+   ```bash
+   terraform apply dev.tfplan
+   ```
+
+   Treat the saved plan as sensitive. S3 notifications and the scheduled sweeper can
+   start processing as soon as the apply enables them.
+4. Check the deployed functions and run an end-to-end upload with non-sensitive test
+   data. Inspect the execution input, ticket status, outputs, and logs.
+
+For each later manual release, upload the changed ZIP to another new key and update
+its Terraform input. Overwriting the same key does not reliably trigger a Lambda code
+update. Keep previous ZIPs if rollback is needed.
+
+## Production upload check
+When running a Terraform plan for production, check for outstanding uploads in the
+production uploads bucket and consider whether the planned changes could interrupt
+uploads or their processing before applying. Confirm the AWS account and bucket name
+first, then check for incomplete multipart uploads:
+
+```bash
+aws s3api list-multipart-uploads --bucket <production-uploads-bucket>
+```
+
+This lists incomplete multipart uploads, including abandoned ones; it does not show
+single-request uploads or prove that no uploads are active. Also check the application
+or coordinate with users to identify uploads in progress. If a planned change could
+disrupt them, wait for uploads and processing to finish or schedule a maintenance
+window. Recheck before applying, since uploads can start after the plan is created.
+Do not abort multipart uploads without confirming they are no longer needed.
+
 # Troubleshooting
 ## Problem: Access denied when running a terraform command.
 If you haven't before ran setup_account_profile.sh, run it to setup your local environment so that:
