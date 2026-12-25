@@ -175,6 +175,11 @@ resource "aws_iam_policy" "merge_lambda_policy" {
         Resource = [
           aws_s3_bucket.input.arn
         ]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:UpdateItem"]
+        Resource = [var.tickets_table_arn]
       }
     ]
   })
@@ -197,6 +202,12 @@ resource "aws_lambda_function" "merge" {
   memory_size = var.merge_lambda_memory_size
   timeout     = var.merge_lambda_timeout_seconds
   role        = aws_iam_role.merge_lambda_role.arn
+
+  environment {
+    variables = {
+      TICKET_TABLE_NAME = var.tickets_table_name
+    }
+  }
 
   depends_on = [
     aws_cloudwatch_log_group.merge_lambda,

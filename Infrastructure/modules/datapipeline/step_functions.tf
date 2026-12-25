@@ -138,6 +138,7 @@ resource "aws_sfn_state_machine" "data_pipeline" {
         Parameters = {
           FunctionName = aws_lambda_function.normalizer.arn
           Payload = {
+            "ticket.$"        = "$.ticket"
             "input-s3-uri.$"  = "$.uploads"
             "output-s3-uri.$" = "$.uploads"
           }

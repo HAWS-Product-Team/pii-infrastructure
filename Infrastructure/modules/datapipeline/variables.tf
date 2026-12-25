@@ -13,6 +13,16 @@ variable "aws_region" {
   type        = string
 }
 
+variable "tickets_table_name" {
+  description = "Name of the tickets table used by Merge"
+  type        = string
+}
+
+variable "tickets_table_arn" {
+  description = "ARN of the tickets table used by Merge"
+  type        = string
+}
+
 variable "existing_vpc_id" {
   type = string
 }

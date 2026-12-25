@@ -23,6 +23,7 @@ variables {
   artifact_object_version = "v1"
   uploads_bucket_name     = "uploads-bucket"
   uploads_bucket_arn      = "arn:aws:s3:::uploads-bucket"
+  output_bucket_name      = "output-bucket"
   tickets_table_name      = "tickets"
   tickets_table_arn       = "arn:aws:dynamodb:us-east-1:123456789012:table/tickets"
   state_machine_arn       = "arn:aws:states:us-east-1:123456789012:stateMachine:pipeline"

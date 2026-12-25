@@ -145,6 +145,9 @@ module "datapipeline" {
   app_name    = var.app_name
   aws_region  = var.aws_region
 
+  tickets_table_name = module.submit.tickets_table_name
+  tickets_table_arn  = module.submit.tickets_table_arn
+
   uploads_retention_days               = var.uploads_retention_days
   uploads_max_processing_recovery_days = var.uploads_max_processing_recovery_days
 
