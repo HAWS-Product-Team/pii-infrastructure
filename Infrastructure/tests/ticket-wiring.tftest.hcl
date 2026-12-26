@@ -1,6 +1,15 @@
 mock_provider "aws" {
+  mock_data "aws_s3_object" {
+    defaults = { version_id = "v1" }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
+  }
+}
+
+mock_provider "external" {
+  mock_data "external" {
+    defaults = { result = { status = "Enabled" } }
   }
 }
 

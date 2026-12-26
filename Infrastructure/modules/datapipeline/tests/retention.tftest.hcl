@@ -1,13 +1,19 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_data "aws_s3_object" {
+    defaults = { version_id = "v1" }
+  }
+}
 
 variables {
-  app_name            = "pii"
-  environment         = "test"
-  aws_region          = "us-east-1"
-  existing_vpc_id     = "vpc-test"
-  existing_subnet_ids = ["subnet-a", "subnet-b"]
-  tickets_table_name  = "tickets-test"
-  tickets_table_arn   = "arn:aws:dynamodb:us-east-1:123456789012:table/tickets-test"
+  artifact_bucket_name        = "artifacts"
+  artifact_versioning_enabled = true
+  app_name                    = "pii"
+  environment                 = "test"
+  aws_region                  = "us-east-1"
+  existing_vpc_id             = "vpc-test"
+  existing_subnet_ids         = ["subnet-a", "subnet-b"]
+  tickets_table_name          = "tickets-test"
+  tickets_table_arn           = "arn:aws:dynamodb:us-east-1:123456789012:table/tickets-test"
 }
 
 run "legacy_defaults" {

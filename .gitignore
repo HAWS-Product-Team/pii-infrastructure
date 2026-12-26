@@ -1,7 +1,8 @@
 # Local .terraform directories
 .terraform/
 
-.junie/
+.junie/memory/*
+.junie/plans/*
 
 # .tfstate files
 *.tfstate
@@ -42,3 +43,5 @@ Infrastructure/terraform.tfvars
 Infrastructure/plan.txt
 Infrastructure/tfplan
 *.bkp
+
+.idea/inspectionProfiles/*

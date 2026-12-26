@@ -10,15 +10,15 @@ variable "artifact_bucket_name" {
   type = string
 }
 
+variable "artifact_versioning_enabled" {
+  type = bool
+}
+
 variable "artifact_key" {
   type    = string
   default = "lambdas/upload-watcher.zip"
 }
 
-variable "artifact_object_version" {
-  type    = string
-  default = null
-}
 
 variable "uploads_bucket_name" {
   type = string

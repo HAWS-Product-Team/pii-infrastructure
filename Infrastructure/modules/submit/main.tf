@@ -112,8 +112,9 @@ resource "aws_lambda_function" "submit" {
   function_name = "${var.app_name}-submit-${var.environment}"
   description   = "Submit Lambda handler for session inception and presigned URL generation"
 
-  s3_bucket = var.uploads_bucket_name
-  s3_key    = var.submit_lambda_s3_key
+  s3_bucket         = var.artifact_bucket_name
+  s3_key            = var.submit_lambda_s3_key
+  s3_object_version = data.aws_s3_object.artifact.version_id
 
   handler     = "submit.lambda_handler.handler"
   runtime     = "python3.12"

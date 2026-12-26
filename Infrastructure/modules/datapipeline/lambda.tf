@@ -82,8 +82,9 @@ resource "aws_lambda_function" "normalizer" {
   function_name = "${var.app_name}-normalizer-${var.environment}"
   description   = "Normalizer Lambda stage for data pipeline"
 
-  s3_bucket = aws_s3_bucket.input.id
-  s3_key    = var.normalizer_lambda_s3_key
+  s3_bucket         = var.artifact_bucket_name
+  s3_key            = var.normalizer_lambda_s3_key
+  s3_object_version = data.aws_s3_object.artifact["normalizer"].version_id
 
   handler     = var.normalizer_lambda_handler
   runtime     = var.normalizer_lambda_runtime
@@ -194,8 +195,9 @@ resource "aws_lambda_function" "merge" {
   function_name = "${var.app_name}-merge-${var.environment}"
   description   = "Merge Lambda stage for data pipeline"
 
-  s3_bucket = aws_s3_bucket.input.id
-  s3_key    = var.merge_lambda_s3_key
+  s3_bucket         = var.artifact_bucket_name
+  s3_key            = var.merge_lambda_s3_key
+  s3_object_version = data.aws_s3_object.artifact["merge"].version_id
 
   handler     = var.merge_lambda_handler
   runtime     = var.merge_lambda_runtime
@@ -306,8 +308,9 @@ resource "aws_lambda_function" "pii_calculator" {
   function_name = "${var.app_name}-pii-calculator-${var.environment}"
   description   = "PIICalculator Lambda stage for data pipeline"
 
-  s3_bucket = aws_s3_bucket.input.id
-  s3_key    = var.pii_calculator_lambda_s3_key
+  s3_bucket         = var.artifact_bucket_name
+  s3_key            = var.pii_calculator_lambda_s3_key
+  s3_object_version = data.aws_s3_object.artifact["pii_calculator"].version_id
 
   handler     = var.pii_calculator_lambda_handler
   runtime     = var.pii_calculator_lambda_runtime

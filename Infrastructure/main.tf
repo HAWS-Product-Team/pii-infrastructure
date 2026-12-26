@@ -4,6 +4,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    external = {
+      source  = "hashicorp/external"
+      version = "~> 2.0"
+    }
   }
   required_version = ">= 1.3"
 }
@@ -119,31 +123,40 @@ module "api_gateway" {
 module "check_ticket" {
   source = "./modules/check-ticket"
 
-  app_name                   = var.app_name
-  environment                = var.environment
-  uploads_bucket_name        = module.datapipeline.input_bucket_name
-  check_ticket_lambda_s3_key = var.check_ticket_lambda_s3_key
-  tickets_table_name         = module.submit.tickets_table_name
-  tickets_table_arn          = module.submit.tickets_table_arn
-  lambda_log_retention_days  = 3
+  app_name                    = var.app_name
+  environment                 = var.environment
+  artifact_bucket_name        = "${var.app_name}-lambdas-${var.environment}"
+  artifact_versioning_enabled = data.external.artifact_versioning.result.status == "Enabled"
+  check_ticket_lambda_s3_key  = var.check_ticket_lambda_s3_key
+  tickets_table_name          = module.submit.tickets_table_name
+  tickets_table_arn           = module.submit.tickets_table_arn
+  lambda_log_retention_days   = 3
 }
 
 module "submit" {
   source = "./modules/submit"
 
-  app_name             = var.app_name
-  environment          = var.environment
-  uploads_bucket_name  = module.datapipeline.input_bucket_name
-  uploads_bucket_arn   = module.datapipeline.input_bucket_arn
-  submit_lambda_s3_key = var.submit_lambda_s3_key
+  app_name                    = var.app_name
+  environment                 = var.environment
+  uploads_bucket_name         = module.datapipeline.input_bucket_name
+  uploads_bucket_arn          = module.datapipeline.input_bucket_arn
+  artifact_bucket_name        = "${var.app_name}-lambdas-${var.environment}"
+  artifact_versioning_enabled = data.external.artifact_versioning.result.status == "Enabled"
+  submit_lambda_s3_key        = var.submit_lambda_s3_key
 }
 
 module "datapipeline" {
   source = "./modules/datapipeline"
 
-  environment = var.environment
-  app_name    = var.app_name
-  aws_region  = var.aws_region
+  environment                 = var.environment
+  app_name                    = var.app_name
+  aws_region                  = var.aws_region
+  artifact_bucket_name        = "${var.app_name}-lambdas-${var.environment}"
+  artifact_versioning_enabled = data.external.artifact_versioning.result.status == "Enabled"
+
+  normalizer_lambda_s3_key     = var.normalizer_lambda_s3_key
+  merge_lambda_s3_key          = var.merge_lambda_s3_key
+  pii_calculator_lambda_s3_key = var.pii_calculator_lambda_s3_key
 
   tickets_table_name = module.submit.tickets_table_name
   tickets_table_arn  = module.submit.tickets_table_arn
@@ -164,19 +177,19 @@ data "aws_caller_identity" "current" {}
 module "upload_watcher" {
   source = "./modules/upload-watcher"
 
-  app_name                = var.app_name
-  environment             = var.environment
-  artifact_bucket_name    = module.datapipeline.input_bucket_name
-  artifact_key            = var.upload_watcher_s3_key
-  artifact_object_version = var.upload_watcher_s3_object_version
-  uploads_bucket_name     = module.datapipeline.input_bucket_name
-  uploads_bucket_arn      = module.datapipeline.input_bucket_arn
-  output_bucket_name      = module.datapipeline.output_bucket_name
-  tickets_table_name      = module.submit.tickets_table_name
-  tickets_table_arn       = module.submit.tickets_table_arn
-  state_machine_arn       = module.datapipeline.state_machine_arn
-  source_account_id       = data.aws_caller_identity.current.account_id
-  alarm_actions           = var.upload_watcher_alarm_actions
+  app_name                    = var.app_name
+  environment                 = var.environment
+  artifact_bucket_name        = "${var.app_name}-lambdas-${var.environment}"
+  artifact_versioning_enabled = data.external.artifact_versioning.result.status == "Enabled"
+  artifact_key                = var.upload_watcher_s3_key
+  uploads_bucket_name         = module.datapipeline.input_bucket_name
+  uploads_bucket_arn          = module.datapipeline.input_bucket_arn
+  output_bucket_name          = module.datapipeline.output_bucket_name
+  tickets_table_name          = module.submit.tickets_table_name
+  tickets_table_arn           = module.submit.tickets_table_arn
+  state_machine_arn           = module.datapipeline.state_machine_arn
+  source_account_id           = data.aws_caller_identity.current.account_id
+  alarm_actions               = var.upload_watcher_alarm_actions
 }
 
 resource "aws_s3_bucket_notification" "upload_watcher" {

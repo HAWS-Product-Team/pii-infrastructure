@@ -13,7 +13,7 @@ root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
         cp "$root_dir/Infrastructure/modules/$module/"*.tf "$module_dir/"
         cp -R "$root_dir/Infrastructure/modules/$module/tests" "$module_dir/"
         cp "$root_dir/Infrastructure/.terraform.lock.hcl" "$module_dir/"
-        terraform -chdir="$module_dir" init -backend=false -lockfile=readonly
+        terraform -chdir="$module_dir" init -backend=false
         terraform -chdir="$module_dir" test
     done
 )

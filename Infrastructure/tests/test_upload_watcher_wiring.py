@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -21,23 +22,24 @@ def test_notification_is_scoped_and_waits_for_permission():
     assert "module.upload_watcher.watcher_permission_id" in main
 
 
-def test_artifact_version_is_configurable():
+def test_artifact_key_is_configurable_without_manual_version():
     variables = (ROOT / "variables.tf").read_text()
     assert 'variable "upload_watcher_s3_key"' in variables
-    assert 'variable "upload_watcher_s3_object_version"' in variables
+    assert 'variable "upload_watcher_s3_object_version"' not in variables
 
 
-def test_artifact_version_defaults_to_null():
-    variables = (ROOT / "variables.tf").read_text()
-    version = variables.split('variable "upload_watcher_s3_object_version" {', 1)[1].split("}", 1)[0]
-    assert any(line.strip().split() == ["default", "=", "null"] for line in version.splitlines())
+def test_watcher_does_not_require_a_manual_artifact_version():
+    main = (ROOT / "main.tf").read_text()
+    variables = (ROOT / "modules/upload-watcher/variables.tf").read_text()
+    assert "upload_watcher_s3_object_version" not in main
+    assert 'variable "artifact_object_version"' not in variables
 
 
 def test_pipeline_output_bucket_is_supplied_to_async_handlers():
     main = (ROOT / "main.tf").read_text()
     variables = (ROOT / "modules/upload-watcher/variables.tf").read_text()
     watcher = (ROOT / "modules/upload-watcher/main.tf").read_text()
-    assert "output_bucket_name      = module.datapipeline.output_bucket_name" in main
+    assert re.search(r"output_bucket_name\s*=\s*module\.datapipeline\.output_bucket_name", main)
     assert 'variable "output_bucket_name"' in variables
     assert "OUTPUT_BUCKET_NAME  = var.output_bucket_name" in watcher
     assert 'each.key == "status" ? {} : {' in watcher

@@ -50,7 +50,7 @@ resource "aws_lambda_function" "handler" {
   function_name     = "${var.app_name}-upload-${each.key}-${var.environment}"
   s3_bucket         = var.artifact_bucket_name
   s3_key            = var.artifact_key
-  s3_object_version = var.artifact_object_version
+  s3_object_version = data.aws_s3_object.artifact.version_id
   handler           = each.value.handler
   runtime           = "python3.12"
   architectures     = ["arm64"]

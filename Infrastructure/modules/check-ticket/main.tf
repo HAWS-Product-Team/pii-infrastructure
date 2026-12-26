@@ -72,8 +72,9 @@ resource "aws_lambda_function" "check_ticket" {
   function_name = "${var.app_name}-check-ticket-${var.environment}"
   description   = "Check Ticket Lambda authorizer"
 
-  s3_bucket = var.uploads_bucket_name
-  s3_key    = var.check_ticket_lambda_s3_key
+  s3_bucket         = var.artifact_bucket_name
+  s3_key            = var.check_ticket_lambda_s3_key
+  s3_object_version = data.aws_s3_object.artifact.version_id
 
   handler     = "check_ticket.lambda_handler.handler"
   runtime     = "python3.12"

@@ -13,6 +13,14 @@ variable "aws_region" {
   type        = string
 }
 
+variable "artifact_bucket_name" {
+  type = string
+}
+
+variable "artifact_versioning_enabled" {
+  type = bool
+}
+
 variable "tickets_table_name" {
   description = "Name of the tickets table used by Merge"
   type        = string
@@ -138,7 +146,7 @@ variable "output_retention_days" {
 }
 
 variable "normalizer_lambda_s3_key" {
-  description = "S3 key for the Normalizer Lambda deployment package in the input bucket"
+  description = "S3 key for the Normalizer Lambda deployment package in the artifact bucket"
   type        = string
   default     = "lambdas/normalizer.zip"
 }
@@ -176,7 +184,7 @@ variable "normalizer_lambda_timeout_seconds" {
 }
 
 variable "merge_lambda_s3_key" {
-  description = "S3 key for the Merge Lambda deployment package in the input bucket"
+  description = "S3 key for the Merge Lambda deployment package in the artifact bucket"
   type        = string
   default     = "lambdas/merge.zip"
 }
@@ -206,7 +214,7 @@ variable "merge_lambda_timeout_seconds" {
 }
 
 variable "pii_calculator_lambda_s3_key" {
-  description = "S3 key for the PIICalculator Lambda deployment package in the input bucket"
+  description = "S3 key for the PIICalculator Lambda deployment package in the artifact bucket"
   type        = string
   default     = "lambdas/pii-calculator.zip"
 }

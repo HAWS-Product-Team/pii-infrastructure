@@ -71,49 +71,12 @@ AWS_PROFILE=pii-infrastructure terraform plan
 # Executing terraform
 Run the commands from the `Infrastructure` directory as that's where the "main" terraform files are located.
 
-## Manual dev Lambda deployment
-Use this procedure for the submit and upload-watcher ZIPs when S3 versioning is not
-enabled. The watcher ZIP is shared by the watcher, sweeper, and status functions.
+## Lambda artifact versioning
 
-1. Confirm the AWS account, region, and dev uploads/artifact bucket. Upload each
-   updated ZIP to a new, distinct key that has not been used for that package:
-
-   ```bash
-   aws s3 cp <submit.zip> s3://<dev-bucket>/lambdas/submit-dev-release-1.zip
-   aws s3 cp <watcher.zip> s3://<dev-bucket>/lambdas/upload-watcher-dev-release-1.zip
-   ```
-
-2. In your local `Infrastructure/terraform.tfvars`, set the keys to match the uploads:
-
-   ```hcl
-   submit_lambda_s3_key   = "lambdas/submit-dev-release-1.zip"
-   upload_watcher_s3_key  = "lambdas/upload-watcher-dev-release-1.zip"
-   ```
-
-   Remove any `upload_watcher_s3_object_version` assignment so its default is used.
-   Keep `existing_s3_notifications_reviewed = true` and the reviewed existing
-   notification destinations. Do not share the variable file or its secrets.
-3. From `Infrastructure`, create and review a plan:
-
-   ```bash
-   terraform plan -out=dev.tfplan
-   ```
-
-   Confirm it targets dev and shows the intended new keys for submit and all three
-   watcher handlers. Review all other changes, then apply the reviewed plan:
-
-   ```bash
-   terraform apply dev.tfplan
-   ```
-
-   Treat the saved plan as sensitive. S3 notifications and the scheduled sweeper can
-   start processing as soon as the apply enables them.
-4. Check the deployed functions and run an end-to-end upload with non-sensitive test
-   data. Inspect the execution input, ticket status, outputs, and logs.
-
-For each later manual release, upload the changed ZIP to another new key and update
-its Terraform input. Overwriting the same key does not reliably trigger a Lambda code
-update. Keep previous ZIPs if rollback is needed.
+See [Lambda artifact operations](docs/lambda-artifact-operations.md) for the
+first-time migration, releases, rollback and verification. ZIPs belong in the
+versioned artifact bucket, not the uploads bucket. Uploading a ZIP does not deploy
+it: review and apply a fresh Terraform plan to select its current S3 version.
 
 ## Production upload check
 When running a Terraform plan for production, check for outstanding uploads in the
@@ -289,26 +252,22 @@ Terraform has been successfully initialized!
 You may now begin working with Terraform. 
 ```
 ## Problem: terraform apply errors thusly: ```Error: creating Lambda Function... S3 Error Code: NoSuchKey. S3 Error Message: The specified key does not exist.```
-### Solution: terraform is depending on a zip file that is not present in the S3 bucket
-Look at the line number and see what the zip file is named. Then check the S3 bucket to see if the zip file is present. 
-If it is not, upload the zip file to the S3 bucket.  You can verify what's in S3 thusly:
+### Solution: check the configured Lambda artifact bucket and key
+Lambda ZIPs are in `${var.app_name}-lambdas-${var.environment}`, not the pipeline
+input bucket. Resolve the effective inputs and exact key as described in the
+[Lambda artifact operations guide](docs/lambda-artifact-operations.md). For the
+default dev inputs, check the exact key (substitute the actual key and bucket):
 
-example using: ```aws s3 ls s3://<bucket-name>/```
 ```bash
-➜  pii-infrastructure git:(main) ✗ aws s3 ls 
-2026-05-01 11:38:08 pii-data-pipeline-input-dev
-2026-05-01 11:38:09 pii-data-pipeline-output-dev
-2026-04-06 10:43:23 pii-tf-state
-➜  pii-infrastructure git:(main) ✗ aws s3 ls pii-data-pipeline-input-dev/lambdas/
-                           PRE backups/
-2026-11-02 22:01:15   17140729 check-ticket.zip
-2026-09-06 18:28:39   16568460 merge.zip
-2026-09-02 09:38:19   19696966 normalizer.zip
-2026-08-22 17:51:11   41300960 pii-calculator.zip
-2026-10-13 15:45:52   17018854 submit.zip
+aws s3api head-object --bucket pii-lambdas-dev --key lambdas/check-ticket.zip
 ```
 
-Note that lambda zips are build from the pii-application repo.
+Check account, region and permissions if the lookup fails; access denied is not
+proof the object is absent. If missing, verify the ZIP built from the
+`pii-application` repository and publish it to the configured artifact key with
+bucket versioning enabled. Confirm a non-null version, then create and review a
+fresh Terraform plan. See the guide for bootstrap, publishing and rollback; do
+not change the input bucket to repair artifact deployment.
 
 ```bash
 module.check_ticket.aws_lambda_function.check_ticket: Creating...

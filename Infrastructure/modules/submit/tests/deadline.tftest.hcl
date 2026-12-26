@@ -1,8 +1,14 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_data "aws_s3_object" {
+    defaults = { version_id = "v1" }
+  }
+}
 
 variables {
-  uploads_bucket_name = "test-uploads"
-  uploads_bucket_arn  = "arn:aws:s3:::test-uploads"
+  artifact_bucket_name        = "artifacts"
+  artifact_versioning_enabled = true
+  uploads_bucket_name         = "test-uploads"
+  uploads_bucket_arn          = "arn:aws:s3:::test-uploads"
 }
 
 run "default_deadline" {

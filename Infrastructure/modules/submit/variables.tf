@@ -15,6 +15,14 @@ variable "uploads_bucket_name" {
   type        = string
 }
 
+variable "artifact_bucket_name" {
+  type = string
+}
+
+variable "artifact_versioning_enabled" {
+  type = bool
+}
+
 variable "uploads_bucket_arn" {
   description = "ARN of target S3 bucket for uploads"
   type        = string

@@ -1,4 +1,7 @@
 mock_provider "aws" {
+  mock_data "aws_s3_object" {
+    defaults = { version_id = "v1" }
+  }
   mock_resource "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::123456789012:role/test" }
   }
@@ -17,17 +20,17 @@ mock_provider "aws" {
 }
 
 variables {
-  app_name                = "pii"
-  environment             = "test"
-  artifact_bucket_name    = "artifacts"
-  artifact_object_version = "v1"
-  uploads_bucket_name     = "uploads-bucket"
-  uploads_bucket_arn      = "arn:aws:s3:::uploads-bucket"
-  output_bucket_name      = "output-bucket"
-  tickets_table_name      = "tickets"
-  tickets_table_arn       = "arn:aws:dynamodb:us-east-1:123456789012:table/tickets"
-  state_machine_arn       = "arn:aws:states:us-east-1:123456789012:stateMachine:pipeline"
-  source_account_id       = "123456789012"
+  app_name                    = "pii"
+  environment                 = "test"
+  artifact_bucket_name        = "artifacts"
+  artifact_versioning_enabled = true
+  uploads_bucket_name         = "uploads-bucket"
+  uploads_bucket_arn          = "arn:aws:s3:::uploads-bucket"
+  output_bucket_name          = "output-bucket"
+  tickets_table_name          = "tickets"
+  tickets_table_arn           = "arn:aws:dynamodb:us-east-1:123456789012:table/tickets"
+  state_machine_arn           = "arn:aws:states:us-east-1:123456789012:stateMachine:pipeline"
+  source_account_id           = "123456789012"
 }
 
 run "module_contract" {

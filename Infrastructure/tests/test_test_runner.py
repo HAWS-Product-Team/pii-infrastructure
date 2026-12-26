@@ -49,7 +49,8 @@ def test_runner(tmp_path, failure):
         assert result.returncode == 0
         assert len(commands) == 12
         for index, module in enumerate(("upload-watcher", "api-gateway", "submit", "datapipeline")):
-            assert f"/modules/{module} init -backend=false -lockfile=readonly" in commands[2 * index]
+            assert f"/modules/{module} init -backend=false" in commands[2 * index]
+            assert "-lockfile=readonly" not in commands[2 * index]
             assert f"/modules/{module} test" in commands[2 * index + 1]
         assert commands[8].endswith("/Infrastructure init -backend=false")
         assert commands[9].endswith("/Infrastructure test")

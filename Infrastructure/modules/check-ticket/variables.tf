@@ -10,9 +10,13 @@ variable "environment" {
   default     = "dev"
 }
 
-variable "uploads_bucket_name" {
+variable "artifact_bucket_name" {
   type        = string
   description = "S3 bucket containing the Lambda package"
+}
+
+variable "artifact_versioning_enabled" {
+  type = bool
 }
 
 variable "check_ticket_lambda_s3_key" {

@@ -23,15 +23,33 @@ variable "aws_region" {
 }
 
 variable "submit_lambda_s3_key" {
-  description = "S3 key for the submit Lambda deployment package in the input bucket"
+  description = "S3 key for the submit Lambda deployment package in the artifact bucket"
   type        = string
   default     = "lambdas/submit.zip"
 }
 
 variable "check_ticket_lambda_s3_key" {
-  description = "S3 key for the check-ticket Lambda deployment package in the input bucket"
+  description = "S3 key for the check-ticket Lambda deployment package in the artifact bucket"
   type        = string
   default     = "lambdas/check-ticket.zip"
+}
+
+variable "normalizer_lambda_s3_key" {
+  description = "S3 key for the normalizer Lambda deployment package in the artifact bucket"
+  type        = string
+  default     = "lambdas/normalizer.zip"
+}
+
+variable "merge_lambda_s3_key" {
+  description = "S3 key for the merge Lambda deployment package in the artifact bucket"
+  type        = string
+  default     = "lambdas/merge.zip"
+}
+
+variable "pii_calculator_lambda_s3_key" {
+  description = "S3 key for the PII calculator Lambda deployment package in the artifact bucket"
+  type        = string
+  default     = "lambdas/pii-calculator.zip"
 }
 
 variable "authorizer_cache_ttl_seconds" {
@@ -51,11 +69,6 @@ variable "upload_watcher_s3_key" {
   default     = "lambdas/upload-watcher.zip"
 }
 
-variable "upload_watcher_s3_object_version" {
-  description = "Optional S3 version ID of the published watcher package"
-  type        = string
-  default     = null
-}
 
 variable "upload_watcher_alarm_actions" {
   description = "SNS or other alarm action ARNs for watcher failures"
