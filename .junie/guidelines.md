@@ -25,3 +25,10 @@
 ## Output/API
 - Keep JSON schemas stable and versioned.
 - Ensure command-line tools write machine-readable output to stdout and human-readable errors to stderr.
+
+## Documentation
+- Keep documentation up-to-date and accurate.
+- Use clear and concise language.
+- Provide examples and use cases where appropriate.
+- Store documentation in Markdown format in the ./docs directory.
+- Documentation that supports operations of this product and maintainability are valued.

@@ -90,6 +90,11 @@ resource "aws_iam_policy" "step_functions_policy" {
         ]
       },
       {
+        Effect   = "Allow"
+        Action   = ["dynamodb:UpdateItem"]
+        Resource = [var.tickets_table_arn]
+      },
+      {
         Effect = "Allow"
         Action = [
           "logs:CreateLogDelivery",
@@ -123,6 +128,60 @@ resource "aws_iam_role_policy_attachment" "step_functions_policy_attach" {
   policy_arn = aws_iam_policy.step_functions_policy.arn
 }
 
+locals {
+  pipeline_outcomes = {
+    MarkCompleted        = { outcome = "COMPLETED" }
+    MarkInsufficientData = { outcome = "INSUFFICIENT_DATA" }
+    MarkProcessingFailed = { outcome = "PROCESSING_FAILED" }
+  }
+
+  pipeline_status_writes = {
+    for name, config in local.pipeline_outcomes : name => {
+      Type     = "Task"
+      Resource = "arn:aws:states:::dynamodb:updateItem"
+      Parameters = {
+        TableName           = var.tickets_table_name
+        Key                 = { ticket_id = { "S.$" = "$.ticket" } }
+        UpdateExpression    = name == "MarkCompleted" ? "SET #status = :status REMOVE #code" : "SET #status = :status, #code = :code"
+        ConditionExpression = "attribute_exists(#ticket) AND #status IN (:starting, :processing)"
+        ExpressionAttributeNames = {
+          "#ticket" = "ticket_id"
+          "#status" = "job_status"
+          "#code"   = "error_code"
+        }
+        ExpressionAttributeValues = merge({
+          ":status"     = { S = name == "MarkCompleted" ? "COMPLETED" : "FAILED" }
+          ":starting"   = { S = "STARTING_PIPELINE" }
+          ":processing" = { S = "PROCESSING" }
+          }, name == "MarkCompleted" ? {} : {
+          ":code" = { S = config.outcome }
+        })
+      }
+      ResultPath = "$.statusWrite"
+      Retry = [{
+        ErrorEquals     = ["DynamoDB.ProvisionedThroughputExceededException", "DynamoDB.ThrottlingException", "DynamoDB.RequestLimitExceeded", "DynamoDB.InternalServerError", "DynamoDB.ServiceUnavailable"]
+        IntervalSeconds = 2
+        MaxAttempts     = 3
+        BackoffRate     = 2.0
+      }]
+      Catch = [
+        { ErrorEquals = ["DynamoDB.ConditionalCheckFailedException"], ResultPath = "$.statusWriteFailure", Next = "${name}ConditionFailed" },
+        { ErrorEquals = ["States.ALL"], ResultPath = "$.statusWriteFailure", Next = "${name}WriteFailed" }
+      ]
+      Next = name == "MarkCompleted" ? "PipelineSucceeded" : "PipelineFailed"
+    }
+  }
+
+  pipeline_write_failures = merge([
+    for name, config in local.pipeline_outcomes : {
+      for kind in ["ConditionFailed", "WriteFailed"] : "${name}${kind}" => {
+        Type        = "Fail"
+        "ErrorPath" = "States.Format('${name} ${config.outcome} ${kind} ticket={}', $.ticket)"
+      }
+    }
+  ]...)
+}
+
 resource "aws_sfn_state_machine" "data_pipeline" {
   name     = "${var.app_name}-data-pipeline-${var.environment}"
   role_arn = aws_iam_role.step_functions_role.arn
@@ -131,7 +190,7 @@ resource "aws_sfn_state_machine" "data_pipeline" {
   definition = jsonencode({
     Comment = "Data Pipeline State Machine orchestrating Normalizer Lambda, Merge Lambda, Batch Classifier, and PIICalculation Lambda"
     StartAt = "Normalize"
-    States = {
+    States = merge(local.pipeline_status_writes, local.pipeline_write_failures, {
       Normalize = {
         Type     = "Task"
         Resource = "arn:aws:states:::lambda:invoke"
@@ -157,7 +216,8 @@ resource "aws_sfn_state_machine" "data_pipeline" {
             BackoffRate     = 2.0
           }
         ]
-        Next = "Merge"
+        Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.failure", Next = "MarkProcessingFailed" }]
+        Next  = "Merge"
       }
       Merge = {
         Type     = "Task"
@@ -184,6 +244,10 @@ resource "aws_sfn_state_machine" "data_pipeline" {
             BackoffRate     = 2.0
           }
         ]
+        Catch = [
+          { ErrorEquals = ["NoValidInputsError"], ResultPath = "$.failure", Next = "PipelineFailed" },
+          { ErrorEquals = ["States.ALL"], ResultPath = "$.failure", Next = "MarkProcessingFailed" }
+        ]
         Next = "Classify"
       }
       Classify = {
@@ -208,7 +272,8 @@ resource "aws_sfn_state_machine" "data_pipeline" {
             BackoffRate     = 2.0
           }
         ]
-        Next = "CalculatePII"
+        Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.failure", Next = "MarkProcessingFailed" }]
+        Next  = "CalculatePII"
       }
       CalculatePII = {
         Type     = "Task"
@@ -235,9 +300,15 @@ resource "aws_sfn_state_machine" "data_pipeline" {
             BackoffRate     = 2.0
           }
         ]
-        End = true
+        Catch = [
+          { ErrorEquals = ["InsufficientDataError"], ResultPath = "$.failure", Next = "MarkInsufficientData" },
+          { ErrorEquals = ["States.ALL"], ResultPath = "$.failure", Next = "MarkProcessingFailed" }
+        ]
+        Next = "MarkCompleted"
       }
-    }
+      PipelineFailed    = { Type = "Fail", Error = "PipelineFailed" }
+      PipelineSucceeded = { Type = "Succeed" }
+    })
   })
 
   logging_configuration {

@@ -23,10 +23,10 @@ Findings from `pii-application` at `ec5edd6` and `pii-infrastructure` at `341808
 - The calculator raises the same `PIICalculatorError` for too little data as for internal faults, so the state machine
   cannot tell them apart.
 
-This story spans two repositories. Part A is in `pii-application`; Part B is in `pii-infrastructure`.
-Part B is the implementation scope of this story; Part A is a separately owned dependency. End-to-end user-visible
-acceptance requires both parts and the deployed verification described below. An infrastructure-only agent must not
-claim that the API or frontend acceptance criteria have been verified locally.
+Part B in `pii-infrastructure` is what's in scope for this story.  Part A `pii-application` is a separately
+owned dependency and already implemented.  It's included here to define the integration contract.
+End-to-end user-visible acceptance requires both
+parts and the deployed verification described below.
 
 ## Design
 
@@ -38,8 +38,8 @@ claim that the API or frontend acceptance criteria have been verified locally.
 3. **Two kinds of failure.** Problems the user can fix get a specific message and a next step. Everything else gets one
    generic message. Technical detail stays in the logs.
 4. **The status API owns the wording.** It maps the stored status and code to a message, and the frontend displays it.
-5. **Status-write failures need operator attention.** Retry transient failures, then fail visibly and alert an operator
-   for manual investigation and repair. Automatic recovery and a five-minute recovery target are not required.
+5. **Status-write failures need manual repair.** Retry transient failures, then fail the execution and record the
+   failure in logs for manual investigation. Automatic recovery and a five-minute recovery target are not required.
 
 ### Data contract: tickets table
 
@@ -68,7 +68,7 @@ A file that has a `.pdf` name but isn't a readable PDF ends up as `NO_VALID_INPU
 ### API contract: `GET /pii-report-status`
 
 The change is additive. Existing fields and `jobStatus` values keep their meaning. `failure` and the `upload` link appear
-only for the failures in the catalog.
+only for the failures in the catalog. The link is an API field only; this story does not add a frontend link or control.
 
 ```json
 {
@@ -107,17 +107,18 @@ by another story stored in the pii-application repository.
 **Frontend** (`frontend/src/api.ts`, `frontend/src/components/UploadFile.tsx`)
 
 - Add the optional `failure` and `links` fields to `UploadStatus`.
-- When `failure` is present, show `failure.message` in the existing `role="alert"` element. Do not add a second code to
+- When `failure` is present, show `failure.message` in the existing accessible message element. Do not add a second code to
   message mapping in the frontend.
 - When `jobStatus` is `COMPLETED`, show that processing is complete.
 - Keep the current `UPLOAD_EXPIRED` text as a fallback for when `failure` is absent.
+- Do not add a control for the API-provided upload link.
 
 **Docs**
 
 - Update the status values in `team docs/Architecture.md`, which currently lists `PENDING` and `IN_PROGRESS`, and in
   `backend/upload-watcher/upload_watcher_deployment.md`.
 - Add Karate end-to-end tests for the outcomes in the acceptance criteria. The developer runs them after both parts
-  have been deployed; building or running them is not part of this infrastructure agent's local work.
+  have been deployed; deployed verification is not part of the application agent's local work.
 
 ## Part B: `pii-infrastructure`
 
@@ -147,24 +148,35 @@ All changes are in `Infrastructure/modules/datapipeline`, mainly `step_functions
 
 **Rules**
 
-- Every catcher sets `ResultPath = "$.failure"`, so `$.ticket` is still available to the next state.
+- Every stage catcher sets `ResultPath = "$.failure"`, so `$.ticket` is still available to the next state.
 - Every status write is conditional: the row must exist and `job_status` must be `STARTING_PIPELINE` or `PROCESSING`.
   `STARTING_PIPELINE` is needed because a fast failure can happen before the watcher writes `PROCESSING`.
 - Retry transient DynamoDB errors on all three writes. Do not retry a conditional check failure.
 - After a failure write is rejected by its condition or exhausts retries, go to `PipelineFailed`. If `MarkCompleted`
-  fails, the execution must fail visibly. A conditional failure must not create or overwrite a row.
-- A failed job must still show as a failed execution in Step Functions, so monitoring keeps working.
+  fails, the execution must fail visibly. A conditional failure must not create or overwrite a row or be retried
+  indefinitely; distinguish it from transient failures that exhaust retries.
+- Store status-write catcher results separately from `$.failure`, so a second error does not replace the original stage
+  error. Ensure logs identify the write state, ticket, and intended outcome for manual investigation without sensitive data.
+- `MarkCompleted` removes any existing `error_code`; failure writes replace it with the relevant catalog code. Do not
+  rely on a successful DynamoDB update returning the previous row.
+- A failed job must still end as a failed execution in Step Functions.
 - Grant the Step Functions role `dynamodb:UpdateItem` on `var.tickets_table_arn` only.
 - Preserve the existing payload mappings, `Retry` blocks, `ResultPath` values and `include_execution_data = false`.
+- Verify that the upload watcher's later `PROCESSING` update cannot overwrite a terminal status written while the row
+  is `STARTING_PIPELINE`. If its condition does not prevent this race, coordinate a fix in Part A and test both orderings.
+- Confirm the actual Step Functions error names for optimized DynamoDB integrations and Lambda exceptions; keep
+  conditional failures separate from transient retries. Preserve enough log context to distinguish a
+  failed status write from the original stage failure without putting in sensitive details.
 
-**Manual recovery.** Provide an actionable operational alert for failed executions and document an investigation and
-repair procedure in `docs/`. Include exhausted terminal-write retries, including `MarkCompleted`, and failures of
-Merge's own status write. Operators must verify the ticket and intended outcome from available execution history and
-logs before conditionally repairing an existing active row; never overwrite a terminal status or recreate a deleted row.
-Execution history may contain sensitive payloads even when execution-data logging is disabled, so restrict access and
-avoid copying sensitive data into alerts. An alert does not itself repair the ticket: it may remain non-terminal until
-an operator acts, with no five-minute guarantee. Verify Merge's error contract; do not assume `NoValidInputsError`
-proves its write succeeded.
+**Manual recovery.** Record failure details in logs and document an investigation and repair procedure in `docs/`.
+Include exhausted terminal-write retries, including `MarkCompleted`, and failures of Merge's own status write. Operators
+must verify the ticket and intended outcome from logs before conditionally repairing an existing active row; never
+overwrite a terminal status or recreate a deleted row. Restrict access to logs and avoid logging sensitive payloads.
+The ticket may remain non-terminal until an operator acts, with no five-minute guarantee. Verify Merge's error contract;
+do not assume `NoValidInputsError`
+proves its write succeeded. If the intended outcome cannot be established reliably from the available evidence,
+operators must escalate rather than guess. If Merge's write can fail without exposing the intended outcome, coordinate
+an application contract change before claiming that case is covered.
 
 Example of one write state:
 
@@ -212,12 +224,14 @@ Criteria 1–4 assume the relevant terminal-status write succeeds; otherwise the
 7. No API response or ticket row contains exception text, S3 paths or purchase data.
 8. Failed jobs appear as failed executions in Step Functions.
 9. The status API still uses only the ticket ID supplied by the authorizer.
-10. Exhausted terminal-status writes fail visibly and trigger an actionable operational alert; the documented manual
-    procedure covers investigation and safe repair. No automatic recovery or recovery deadline is promised.
+10. Exhausted terminal-status writes fail the execution and are recorded in logs; the documented manual procedure
+    covers investigation and safe repair. No automatic recovery or recovery deadline is promised.
 
 Criteria 1–5, 7 and 9 include application behavior and require Part A and deployed verification. Criteria 6, 8 and 10
 also require behavioral verification of the deployed infrastructure; Terraform definition assertions alone do not
-prove runtime error matching or alert delivery. Jobs excluded in Out of Scope are not covered by criterion 10.
+prove runtime error matching or log contents. Jobs excluded in Out of Scope are not covered by criterion 10.
+Locally, the infrastructure agent verifies its own changes and records application and deployed criteria as pending
+rather than claiming end-to-end acceptance.
 
 ## Testing
 
@@ -233,8 +247,11 @@ Functionality that impacts APIs are tested with Karate tests located in the pii-
   catcher and its order, `ResultPath`, the condition on each write, the values written, the `MarkCompleted` transition
   and the IAM scope. Run `scripts/run_infrastructure_unit_tests.sh`.
 - **Status-write failures:** cover transient retries, exhausted retries for success and both failure outcomes, conditional
-  failures for missing or terminal rows, failed execution transitions and alert configuration. Validate deployed alert
-  delivery and the manual procedure rather than inferring runtime behavior from HCL.
+  failures for missing or terminal rows, preservation of the original failure context, failed execution transitions and
+  logging. Check that completion removes a stale `error_code`. Validate deployed log contents and the manual procedure
+  rather than inferring runtime behavior from HCL.
+- **Watcher race:** verify both the terminal-write-first and watcher-update-first orderings, including that the watcher
+  cannot replace a terminal status with `PROCESSING`; coordinate application tests if a watcher change is required.
 - **Karate (Part A):** create end-to-end tests for success, insufficient data, no valid inputs, generic failure and
   upload expiry, including response shape and privacy assertions. Use synthetic data and a controlled way to induce
   failures; document prerequisites and cleanup. The developer runs them after deployment.
@@ -264,5 +281,5 @@ The agent implements and tests locally. The developer deploys and verifies in de
    one valid set, one set with too few months, and one file with no recognizable purchases; force one stage to fail.
    Check the ticket row, API response, page and execution for each case.
 4. Exercise a controlled terminal-status write failure in dev, including a successful pipeline outcome; verify the
-   failed execution, alert delivery and safe manual investigation and repair without exposing sensitive data.
+   failed execution, log contents and safe manual investigation and repair without exposing sensitive data.
 5. To roll back, restore Part B first, then Part A.

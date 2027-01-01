@@ -260,31 +260,33 @@ resource "aws_api_gateway_gateway_response" "default_5xx" {
 resource "aws_api_gateway_deployment" "pii_api_deployment" {
   rest_api_id = aws_api_gateway_rest_api.pii_api.id
 
-  # triggers define what triggers re-creation of resources. By adding the below, if those blocks change, terraform
-  # will be triggered to redeployment.  API Gateway provider has this special case that we need to set this up.
+  # Hash configured API attributes only, not provider-computed resource state.
   triggers = {
     redeployment = sha1(jsonencode([
-      aws_api_gateway_method.welcome_get,
-      aws_api_gateway_method.spending_history_post,
-      aws_api_gateway_method.pii_report_status_get,
-      aws_api_gateway_method.pii_report_status_options,
-      aws_api_gateway_method.pii_report_get,
-      aws_api_gateway_authorizer.ticket_auth,
-      aws_iam_role_policy.invocation_policy,
-      aws_api_gateway_gateway_response.unauthorized,
-      aws_api_gateway_gateway_response.access_denied,
-      aws_api_gateway_gateway_response.default_4xx,
-      aws_api_gateway_gateway_response.default_5xx,
-      aws_api_gateway_integration.welcome_mock,
-      aws_api_gateway_integration_response.welcome_mock_response,
-      aws_api_gateway_integration.spending_history,
-      aws_lambda_permission.apigw_submit,
-      aws_api_gateway_integration.pii_report_status,
-      aws_api_gateway_integration.pii_report_status_options,
-      aws_api_gateway_method_response.pii_report_status_options,
-      aws_api_gateway_integration_response.pii_report_status_options,
-      aws_api_gateway_integration.pii_report_mock,
-      aws_api_gateway_integration_response.pii_report_mock_response
+      aws_api_gateway_resource.spending_history.path_part,
+      aws_api_gateway_resource.pii_report_status.path_part,
+      aws_api_gateway_resource.pii_report.path_part,
+      [aws_api_gateway_method.welcome_get.http_method, aws_api_gateway_method.welcome_get.authorization],
+      [aws_api_gateway_method.spending_history_post.http_method, aws_api_gateway_method.spending_history_post.authorization],
+      [aws_api_gateway_method.pii_report_status_get.http_method, aws_api_gateway_method.pii_report_status_get.authorization],
+      [aws_api_gateway_method.pii_report_status_options.http_method, aws_api_gateway_method.pii_report_status_options.authorization],
+      [aws_api_gateway_method.pii_report_get.http_method, aws_api_gateway_method.pii_report_get.authorization],
+      [aws_api_gateway_authorizer.ticket_auth.name, aws_api_gateway_authorizer.ticket_auth.authorizer_uri, aws_api_gateway_authorizer.ticket_auth.authorizer_credentials, aws_api_gateway_authorizer.ticket_auth.type, aws_api_gateway_authorizer.ticket_auth.identity_source, aws_api_gateway_authorizer.ticket_auth.authorizer_result_ttl_in_seconds],
+      [aws_api_gateway_gateway_response.unauthorized.response_type, aws_api_gateway_gateway_response.unauthorized.status_code, aws_api_gateway_gateway_response.unauthorized.response_parameters, aws_api_gateway_gateway_response.unauthorized.response_templates],
+      [aws_api_gateway_gateway_response.access_denied.response_type, aws_api_gateway_gateway_response.access_denied.status_code, aws_api_gateway_gateway_response.access_denied.response_parameters, aws_api_gateway_gateway_response.access_denied.response_templates],
+      [aws_api_gateway_gateway_response.default_4xx.response_type, aws_api_gateway_gateway_response.default_4xx.response_parameters],
+      [aws_api_gateway_gateway_response.default_5xx.response_type, aws_api_gateway_gateway_response.default_5xx.response_parameters],
+      [aws_api_gateway_integration.welcome_mock.type, aws_api_gateway_integration.welcome_mock.request_templates],
+      [aws_api_gateway_method_response.welcome_200.status_code, aws_api_gateway_method_response.welcome_200.response_parameters, aws_api_gateway_method_response.welcome_200.response_models],
+      [aws_api_gateway_integration_response.welcome_mock_response.status_code, aws_api_gateway_integration_response.welcome_mock_response.response_parameters, aws_api_gateway_integration_response.welcome_mock_response.response_templates],
+      [aws_api_gateway_integration.spending_history.type, aws_api_gateway_integration.spending_history.integration_http_method, aws_api_gateway_integration.spending_history.uri],
+      [aws_api_gateway_integration.pii_report_status.type, aws_api_gateway_integration.pii_report_status.integration_http_method, aws_api_gateway_integration.pii_report_status.uri],
+      [aws_api_gateway_integration.pii_report_status_options.type, aws_api_gateway_integration.pii_report_status_options.request_templates],
+      [aws_api_gateway_method_response.pii_report_status_options.status_code, aws_api_gateway_method_response.pii_report_status_options.response_parameters],
+      [aws_api_gateway_integration_response.pii_report_status_options.status_code, aws_api_gateway_integration_response.pii_report_status_options.response_parameters],
+      [aws_api_gateway_integration.pii_report_mock.type, aws_api_gateway_integration.pii_report_mock.request_templates],
+      [aws_api_gateway_method_response.pii_report_200.status_code, aws_api_gateway_method_response.pii_report_200.response_models],
+      [aws_api_gateway_integration_response.pii_report_mock_response.status_code, aws_api_gateway_integration_response.pii_report_mock_response.response_templates]
     ]))
   }
 

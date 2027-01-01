@@ -65,3 +65,45 @@ run "ticket_contract" {
     error_message = "Merge must not have broader DynamoDB permissions."
   }
 }
+
+run "pipeline_outcomes" {
+  command = apply
+
+  assert {
+    condition = try(alltrue([
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.Normalize.Catch[0].Next == "MarkProcessingFailed",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.Merge.Catch[0].ErrorEquals == ["NoValidInputsError"],
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.Merge.Catch[0].Next == "PipelineFailed",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.Merge.Catch[1].Next == "MarkProcessingFailed",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.Classify.Catch[0].Next == "MarkProcessingFailed",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.CalculatePII.Catch[0].ErrorEquals == ["InsufficientDataError"],
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.CalculatePII.Catch[0].Next == "MarkInsufficientData",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.CalculatePII.Catch[1].Next == "MarkProcessingFailed",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States.CalculatePII.Next == "MarkCompleted",
+      alltrue(flatten([for name in ["Normalize", "Merge", "Classify", "CalculatePII"] : [for catcher in jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Catch : catcher.ResultPath == "$.failure"]])),
+    ]), false)
+    error_message = "Pipeline stages must route outcomes without losing the ticket."
+  }
+
+  assert {
+    condition = try(alltrue([for name, outcome in { MarkCompleted = "COMPLETED", MarkInsufficientData = "INSUFFICIENT_DATA", MarkProcessingFailed = "PROCESSING_FAILED" } : alltrue([
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Resource == "arn:aws:states:::dynamodb:updateItem",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Parameters.TableName == "tickets-test",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Parameters.Key.ticket_id["S.$"] == "$.ticket",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Parameters.ConditionExpression == "attribute_exists(#ticket) AND #status IN (:starting, :processing)",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Parameters.ExpressionAttributeValues[":starting"].S == "STARTING_PIPELINE",
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Parameters.ExpressionAttributeValues[":processing"].S == "PROCESSING",
+      name == "MarkCompleted" ? jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Parameters.UpdateExpression == "SET #status = :status REMOVE #code" : jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Parameters.ExpressionAttributeValues[":code"].S == outcome,
+      !contains(flatten([for retry in jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Retry : retry.ErrorEquals]), "DynamoDB.ConditionalCheckFailedException"),
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Catch[0].ErrorEquals == ["DynamoDB.ConditionalCheckFailedException"],
+      jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Catch[1].ErrorEquals == ["States.ALL"],
+      alltrue([for catcher in jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[name].Catch : catcher.ResultPath == "$.statusWriteFailure" && strcontains(jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[catcher.Next].ErrorPath, "$.ticket") && strcontains(jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[catcher.Next].ErrorPath, name) && strcontains(jsondecode(aws_sfn_state_machine.data_pipeline.definition).States[catcher.Next].ErrorPath, outcome)]),
+    ])]), false)
+    error_message = "Status writes must be guarded, retried safely, and identify failures without payloads."
+  }
+
+  assert {
+    condition     = anytrue([for statement in jsondecode(aws_iam_policy.step_functions_policy.policy).Statement : try(statement.Effect == "Allow" && toset(statement.Action) == toset(["dynamodb:UpdateItem"]) && toset(statement.Resource) == toset([var.tickets_table_arn]), false)])
+    error_message = "Step Functions must have scoped ticket update permission."
+  }
+}

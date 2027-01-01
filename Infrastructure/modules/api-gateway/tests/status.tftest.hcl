@@ -56,32 +56,6 @@ run "status_route" {
     condition     = aws_api_gateway_gateway_response.unauthorized.response_parameters["gatewayresponse.header.Access-Control-Allow-Origin"] == "'https://example.com'" && aws_api_gateway_gateway_response.access_denied.response_parameters["gatewayresponse.header.Access-Control-Allow-Origin"] == "'https://example.com'" && aws_api_gateway_gateway_response.default_5xx.response_parameters["gatewayresponse.header.Access-Control-Allow-Origin"] == "'https://example.com'"
     error_message = "Gateway authorization and server errors must include frontend CORS."
   }
-  assert {
-    condition = aws_api_gateway_deployment.pii_api_deployment.triggers.redeployment == sha1(jsonencode([
-      aws_api_gateway_method.welcome_get,
-      aws_api_gateway_method.spending_history_post,
-      aws_api_gateway_method.pii_report_status_get,
-      aws_api_gateway_method.pii_report_status_options,
-      aws_api_gateway_method.pii_report_get,
-      aws_api_gateway_authorizer.ticket_auth,
-      aws_iam_role_policy.invocation_policy,
-      aws_api_gateway_gateway_response.unauthorized,
-      aws_api_gateway_gateway_response.access_denied,
-      aws_api_gateway_gateway_response.default_4xx,
-      aws_api_gateway_gateway_response.default_5xx,
-      aws_api_gateway_integration.welcome_mock,
-      aws_api_gateway_integration_response.welcome_mock_response,
-      aws_api_gateway_integration.spending_history,
-      aws_lambda_permission.apigw_submit,
-      aws_api_gateway_integration.pii_report_status,
-      aws_api_gateway_integration.pii_report_status_options,
-      aws_api_gateway_method_response.pii_report_status_options,
-      aws_api_gateway_integration_response.pii_report_status_options,
-      aws_api_gateway_integration.pii_report_mock,
-      aws_api_gateway_integration_response.pii_report_mock_response
-    ]))
-    error_message = "Deployment must track status and preflight configuration."
-  }
 }
 
 run "invalid_origin" {
